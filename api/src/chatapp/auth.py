@@ -4,7 +4,10 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi import Depends, HTTPException, status
 from datetime import datetime, timezone, timedelta
 import jwt
-
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from chatapp.models import User
+from chatapp.db import get_session
 
 password_hash=PasswordHash.recommended()
 
@@ -32,8 +35,29 @@ def get_current_user(credentils: HTTPAuthorizationCredentials = Depends(bearer_s
     try:
         payload=jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm] )
 
-        return {"id": payload["sub"], "email": payload["email"]}
+        user_id: str | None = payload.get("sub")
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token"
+            )
 
-    except jwt.PyJWTError:
-        raise HTTPException(status_code=status.HTTP_404_UNAUTHORIZED, detail="Invalid or Expired token!"
+        # return {"id": payload["sub"], "email": payload["email"]}
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=status.HTTP_404_UNAUTHORIZED, detail="Token Expired!"
         )
+
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token",
+        )
+
+    user = Session.scalar(select(User).where(User.id == user_id))
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found",
+        )
+    return user

@@ -19,3 +19,6 @@ class ToenResponse(BaseModel):
 class UserResponse(BaseModel): 
     id: str
     email: str
+
+
+#TODO: Threads schema pending
