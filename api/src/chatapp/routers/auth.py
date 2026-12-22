@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select
-from chatapp.auth import hash_password, verify_password, create_access_tokken, get_current_user
+from chatapp.auth import hash_password, verify_password, create_access_token, get_current_user
 from chatapp.db import get_session
 from chatapp.models import User
 from chatapp.schemas import LoginRequest, RegisterRequest, ToenResponse, UserResponse
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 @router.post("/register", response_model=UserResponse,status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, session: Session=Depends(get_session)):
     email = payload.email.lower().strip()
-    existing = session.scaler(select(User).where(User.email == email))
+    existing = session.scalar(select(User).where(User.email == email))
 
     if existing:
         raise HTTPException(
@@ -38,7 +38,7 @@ def login(payload: LoginRequest, session: Session=Depends(get_session)):
             detail="Invalid email or password",
         )
 
-    access_token= create_access_tokken(user_id=user.id)
+    access_token= create_access_token(user_id=user.id, email=user.email)
     return ToenResponse(access_toen=access_token)
 
 @router.get("/me", response_model=UserResponse)

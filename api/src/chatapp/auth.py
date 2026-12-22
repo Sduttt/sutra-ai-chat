@@ -21,15 +21,15 @@ def verify_password(plain_password: str, hash_password: str) -> bool:
     return password_hash.verify(plain_password, hash_password)
 
 
-def create_access_tokken(user_id: str, email: str) -> str:
+def create_access_token(user_id: str, email: str) -> str:
     expire=datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expire_minutes)
 
     payload= {"sub": user_id, "email": email, "exp": expire}
 
-    return jwt.encode(payload=payload, key= settings.jwt_expire_minutes, algorithm=settings.jwt_algorithm )
+    return jwt.encode(payload=payload, key= settings.jwt_secret_key, algorithm=settings.jwt_algorithm )
 
 
-def get_current_user(credentils: HTTPAuthorizationCredentials = Depends(bearer_scheme),) -> dict:
+def get_current_user(credentils: HTTPAuthorizationCredentials = Depends(bearer_scheme), session: Session = Depends(get_session)) -> User:
     token= credentils.credentials
 
     try:
@@ -45,7 +45,7 @@ def get_current_user(credentils: HTTPAuthorizationCredentials = Depends(bearer_s
         # return {"id": payload["sub"], "email": payload["email"]}
 
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_404_UNAUTHORIZED, detail="Token Expired!"
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token Expired!"
         )
 
     except jwt.InvalidTokenError:
@@ -54,7 +54,7 @@ def get_current_user(credentils: HTTPAuthorizationCredentials = Depends(bearer_s
             detail="Invalid token",
         )
 
-    user = Session.scalar(select(User).where(User.id == user_id))
+    user = session.scalar(select(User).where(User.id == user_id))
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

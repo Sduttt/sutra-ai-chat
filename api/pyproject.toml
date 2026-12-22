@@ -10,6 +10,7 @@ requires-python = ">=3.14"
 dependencies = [
     "ddgs>=9.16.1",
     "dotenv>=0.9.9",
+    "email-validator>=2.4.0",
     "fastapi>=0.168.3",
     "langchain>=1.7.0",
     "langchain-sarvam>=0.2.1",
