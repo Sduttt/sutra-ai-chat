@@ -34,12 +34,20 @@ class ThreadResponse(BaseModel):
     title: str
     created_at: datetime
 
-
-#TODO: Chat schema pending
 class ChatRequest(BaseModel):
     thread_id: str
     query: str = Field(min_length=1)
 
+
+class UsageInfo(BaseModel):
+    input_token: int
+    output_token: str
+    total_tokens: int
+    context_window: int|None = None
+    context_used_pct: float|None = None
+
+
 class ChatResponse(BaseModel):
     thread_id: str
     reply: str
+    usage: UsageInfo|None = None

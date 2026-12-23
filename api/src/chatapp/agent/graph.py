@@ -1,4 +1,5 @@
 from langchain.agents import create_agent
+from langchain.agents.middleware import SummarizationMiddleware
 
 from chatapp.agent.llm import get_llm
 from chatapp.agent.tools import web_search
@@ -10,6 +11,13 @@ def build_agent(checkpointer):
     return create_agent(
         model=get_llm(),
         tools=[web_search],
+        middleware=[
+            SummarizationMiddleware(
+                model= get_llm(),
+                trigger=("tokens", 4000),
+                keep=("messages", 6)
+            )
+        ],
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer
     )
