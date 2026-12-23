@@ -1,0 +1,428 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* -----------------------------------------------------------
+   Sutra Design Tokens — Dual Theme (Obsidian Ink / Paper)
+----------------------------------------------------------- */
+
+:root,
+html[data-theme="ink"] {
+  --bg-canvas: #0d0e10;
+  --bg-rail: #121417;
+  --bg-surface: #181a1f;
+  --bg-elevated: #20232a;
+  --bg-hover: rgba(244, 241, 234, 0.05);
+  --bg-active: rgba(232, 137, 79, 0.11);
+  --bg-user: #22252c;
+  --bg-code: #101216;
+  --bg-glass: rgba(18, 20, 23, 0.84);
+
+  --border-subtle: rgba(244, 241, 234, 0.075);
+  --border-strong: rgba(244, 241, 234, 0.14);
+  --border-accent: rgba(232, 137, 79, 0.42);
+
+  --ink-primary: #f4f1ea;
+  --ink-secondary: #b7b2a8;
+  --ink-muted: #7c7870;
+  --ink-faint: #58554f;
+
+  --accent: #e8894f;
+  --accent-soft: rgba(232, 137, 79, 0.14);
+  --accent-glow: rgba(232, 137, 79, 0.22);
+  --accent-ink: #140f0b;
+
+  --sage: #63b08b;
+  --sage-soft: rgba(99, 176, 139, 0.13);
+  --amber: #e2b45e;
+  --amber-soft: rgba(226, 180, 94, 0.13);
+  --slate-blue: #78a7d8;
+  --slate-blue-soft: rgba(120, 167, 216, 0.13);
+  --rose: #dc6d66;
+  --rose-soft: rgba(220, 109, 102, 0.13);
+
+  --shadow-float: 0 22px 50px -18px rgba(0, 0, 0, 0.68), 0 0 0 1px var(--border-subtle);
+  --shadow-pop: 0 16px 40px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--border-strong);
+  --grain-opacity: 0.028;
+  color-scheme: dark;
+}
+
+html[data-theme="paper"] {
+  --bg-canvas: #f6f2ea;
+  --bg-rail: #efeae0;
+  --bg-surface: #fbf9f4;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(28, 25, 21, 0.045);
+  --bg-active: rgba(196, 94, 38, 0.1);
+  --bg-user: #eae4d8;
+  --bg-code: #1f1e1c;
+  --bg-glass: rgba(246, 242, 234, 0.88);
+
+  --border-subtle: rgba(28, 25, 21, 0.085);
+  --border-strong: rgba(28, 25, 21, 0.16);
+  --border-accent: rgba(196, 94, 38, 0.42);
+
+  --ink-primary: #1a1815;
+  --ink-secondary: #4e4a42;
+  --ink-muted: #7b7569;
+  --ink-faint: #a39c90;
+
+  --accent: #c45e26;
+  --accent-soft: rgba(196, 94, 38, 0.12);
+  --accent-glow: rgba(196, 94, 38, 0.18);
+  --accent-ink: #fcfaf6;
+
+  --sage: #2f7d59;
+  --sage-soft: rgba(47, 125, 89, 0.12);
+  --amber: #ad771b;
+  --amber-soft: rgba(173, 119, 27, 0.12);
+  --slate-blue: #36699e;
+  --slate-blue-soft: rgba(54, 105, 158, 0.11);
+  --rose: #b8423b;
+  --rose-soft: rgba(184, 66, 59, 0.11);
+
+  --shadow-float: 0 18px 40px -18px rgba(48, 36, 20, 0.18), 0 0 0 1px var(--border-subtle);
+  --shadow-pop: 0 14px 36px -12px rgba(48, 36, 20, 0.2), 0 0 0 1px var(--border-strong);
+  --grain-opacity: 0.032;
+  color-scheme: light;
+}
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--ink-primary);
+  }
+}
+
+/* Tactile paper grain overlay (pure CSS data URI, zero network requests) */
+.sutra-grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Custom ultra-thin scrollbars */
+.sutra-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.sutra-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.sutra-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sutra-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+}
+.sutra-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ink-faint);
+}
+
+/* Editorial Prose & Markdown */
+.sutra-prose {
+  font-size: 0.945rem;
+  line-height: 1.7;
+  color: var(--ink-primary);
+  overflow-wrap: break-word;
+}
+
+.sutra-prose > *:first-child {
+  margin-top: 0;
+}
+
+.sutra-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.sutra-prose p {
+  margin: 0.65rem 0;
+}
+
+.sutra-prose h1,
+.sutra-prose h2,
+.sutra-prose h3,
+.sutra-prose h4 {
+  color: var(--ink-primary);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  margin: 1.35rem 0 0.5rem;
+}
+
+.sutra-prose h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.75rem;
+  letter-spacing: -0.01em;
+}
+
+.sutra-prose h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.45rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.28rem;
+}
+
+.sutra-prose h3 {
+  font-size: 1.05rem;
+}
+
+.sutra-prose strong {
+  font-weight: 650;
+  color: var(--ink-primary);
+}
+
+.sutra-prose em {
+  color: var(--ink-secondary);
+}
+
+.sutra-prose ul,
+.sutra-prose ol {
+  margin: 0.6rem 0;
+  padding-left: 1.4rem;
+}
+
+.sutra-prose ul {
+  list-style-type: disc;
+}
+
+.sutra-prose ol {
+  list-style-type: decimal;
+}
+
+.sutra-prose li {
+  margin: 0.28rem 0;
+  padding-left: 0.15rem;
+}
+
+.sutra-prose li::marker {
+  color: var(--accent);
+}
+
+.sutra-prose blockquote {
+  margin: 0.85rem 0;
+  padding: 0.55rem 0.95rem;
+  border-left: 2.5px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 10px 10px 0;
+  color: var(--ink-secondary);
+}
+
+.sutra-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 1.25rem 0;
+}
+
+.sutra-prose a {
+  color: var(--slate-blue);
+  text-decoration: underline;
+  text-decoration-color: rgba(120, 167, 216, 0.35);
+  text-underline-offset: 3px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.sutra-prose a:hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+.sutra-prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent);
+  padding: 0.12em 0.42em;
+  border-radius: 6px;
+}
+
+.sutra-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.9rem 0;
+  font-size: 0.87rem;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+}
+
+.sutra-prose thead {
+  background: var(--bg-hover);
+}
+
+.sutra-prose th,
+.sutra-prose td {
+  padding: 0.55rem 0.78rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sutra-prose tr:last-child td {
+  border-bottom: none;
+}
+
+/* Syntax Highlighting (Warm Obsidian palette for code blocks in both themes) */
+.sutra-code-block {
+  background: var(--bg-code);
+  color: #e9e4db;
+  border: 1px solid var(--border-subtle);
+}
+.sutra-code-block .hljs-comment,
+.sutra-code-block .hljs-quote {
+  color: #7d7970;
+  font-style: italic;
+}
+.sutra-code-block .hljs-keyword,
+.sutra-code-block .hljs-selector-tag,
+.sutra-code-block .hljs-meta .hljs-keyword {
+  color: #e8894f;
+}
+.sutra-code-block .hljs-string,
+.sutra-code-block .hljs-attr,
+.sutra-code-block .hljs-symbol,
+.sutra-code-block .hljs-bullet,
+.sutra-code-block .hljs-addition {
+  color: #82c29d;
+}
+.sutra-code-block .hljs-number,
+.sutra-code-block .hljs-literal,
+.sutra-code-block .hljs-variable,
+.sutra-code-block .hljs-template-variable {
+  color: #e5b869;
+}
+.sutra-code-block .hljs-title,
+.sutra-code-block .hljs-section,
+.sutra-code-block .hljs-function .hljs-title,
+.sutra-code-block .hljs-built_in {
+  color: #82b2e3;
+}
+.sutra-code-block .hljs-type,
+.sutra-code-block .hljs-class .hljs-title,
+.sutra-code-block .hljs-name {
+  color: #d6a4de;
+}
+.sutra-code-block .hljs-deletion {
+  color: #e07b74;
+}
+
+/* Motion */
+@keyframes sutraFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sutraPulseCursor {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@keyframes sutraWave {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+@keyframes sutraFloatSlow {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
+}
+
+@keyframes sutraDashDraw {
+  from { stroke-dashoffset: 620; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes sutraModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: sutraFadeUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-in {
+  animation: sutraModalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.streaming-cursor::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  background-color: var(--accent);
+  animation: sutraPulseCursor 0.85s ease-in-out infinite;
+}
+
+.wave-dot {
+  animation: sutraWave 1.25s ease-in-out infinite;
+}
+.wave-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.wave-dot:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.auth-thread-path {
+  stroke-dasharray: 620;
+  animation: sutraDashDraw 2.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-float {
+  animation: sutraFloatSlow 9s ease-in-out infinite;
+}

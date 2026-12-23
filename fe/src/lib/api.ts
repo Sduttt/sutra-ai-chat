@@ -1,0 +1,371 @@
+import type { RequestTelemetry, Thread, UsageInfo, User } from '../types'
+import { normalizeUsage } from './tokens'
+
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '/api'
+
+export class ApiError extends Error {
+  status: number
+  detail: string
+
+  constructor(status: number, detail: string) {
+    super(detail)
+    this.name = 'ApiError'
+    this.status = status
+    this.detail = detail
+  }
+}
+
+type TelemetryHandler = (entry: RequestTelemetry) => void
+type UnauthorizedHandler = () => void
+
+let onTelemetry: TelemetryHandler | null = null
+let onUnauthorized: UnauthorizedHandler | null = null
+
+export function configureApiCallbacks(handlers: {
+  onTelemetry?: TelemetryHandler
+  onUnauthorized?: UnauthorizedHandler
+}) {
+  onTelemetry = handlers.onTelemetry ?? null
+  onUnauthorized = handlers.onUnauthorized ?? null
+}
+
+function recordTelemetry(method: string, path: string, res: Response, fallbackMs: number) {
+  if (!onTelemetry) return
+  const rawTime = res.headers.get('X-Process-Time-Ms')
+  const parsedTime = rawTime ? Number(rawTime) : NaN
+  onTelemetry({
+    id: crypto.randomUUID(),
+    method,
+    path,
+    status: res.status,
+    durationMs: Number.isFinite(parsedTime) ? parsedTime : Math.round(fallbackMs * 10) / 10,
+    requestId: res.headers.get('X-Request-ID'),
+    timestamp: new Date().toISOString(),
+  })
+}
+
+async function parseErrorDetail(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as { detail?: unknown }
+    if (typeof data.detail === 'string') return data.detail
+    if (Array.isArray(data.detail)) {
+      const messages = data.detail
+        .map((item) =>
+          item && typeof item === 'object' && 'msg' in item
+            ? String((item as { msg: unknown }).msg)
+            : ''
+        )
+        .filter(Boolean)
+      if (messages.length) return messages.join('; ')
+    }
+  } catch {
+    try {
+      const text = await res.text()
+      if (text) return text.slice(0, 180)
+    } catch {
+      // ignore
+    }
+  }
+  return `Request failed (${res.status})`
+}
+
+interface RequestOptions {
+  method?: string
+  body?: unknown
+  token?: string | null
+  signal?: AbortSignal
+  skipAuthRedirect?: boolean
+}
+
+async function apiFetch<T>(path: string, opts: RequestOptions = {}): Promise<{
+  data: T
+  latencyMs: number | null
+  requestId: string | null
+}> {
+  const method = opts.method ?? 'GET'
+  const headers: Record<string, string> = {}
+  if (opts.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+  if (opts.token) {
+    headers['Authorization'] = `Bearer ${opts.token}`
+  }
+
+  const started = performance.now()
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: opts.signal,
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    onTelemetry?.({
+      id: crypto.randomUUID(),
+      method,
+      path,
+      status: 'ERR',
+      durationMs: Math.round((performance.now() - started) * 10) / 10,
+      requestId: null,
+      timestamp: new Date().toISOString(),
+    })
+    throw new ApiError(0, 'Cannot reach FastAPI backend. Make sure it is running on port 8000.')
+  }
+
+  const fallbackMs = performance.now() - started
+  recordTelemetry(method, path, res, fallbackMs)
+
+  const headerTime = res.headers.get('X-Process-Time-Ms')
+  const latencyMs = headerTime && Number.isFinite(Number(headerTime))
+    ? Number(headerTime)
+    : Math.round(fallbackMs * 10) / 10
+  const requestId = res.headers.get('X-Request-ID')
+
+  if (!res.ok) {
+    const detail = await parseErrorDetail(res)
+    if (res.status === 401 && !opts.skipAuthRedirect) {
+      onUnauthorized?.()
+    }
+    throw new ApiError(res.status, detail)
+  }
+
+  if (res.status === 204) {
+    return { data: undefined as T, latencyMs, requestId }
+  }
+
+  const data = (await res.json()) as T
+  return { data, latencyMs, requestId }
+}
+
+export async function checkHealth(): Promise<{ ok: boolean; latencyMs: number | null }> {
+  try {
+    const started = performance.now()
+    const res = await fetch(`${API_BASE}/health`, { method: 'GET' })
+    const fallbackMs = performance.now() - started
+    const headerTime = res.headers.get('X-Process-Time-Ms')
+    const latencyMs = headerTime && Number.isFinite(Number(headerTime))
+      ? Number(headerTime)
+      : Math.round(fallbackMs * 10) / 10
+    return { ok: res.ok, latencyMs }
+  } catch {
+    return { ok: false, latencyMs: null }
+  }
+}
+
+export async function registerUser(email: string, password: string): Promise<User> {
+  const { data } = await apiFetch<User>('/auth/register', {
+    method: 'POST',
+    body: { email, password },
+    skipAuthRedirect: true,
+  })
+  return data
+}
+
+export async function loginUser(email: string, password: string): Promise<string> {
+  // Backend currently defines ToenResponse { access_toen: str, token_type: "bearer" }
+  // Support both access_toen and access_token for resilience.
+  const { data } = await apiFetch<{ access_toen?: string; access_token?: string }>(
+    '/auth/login',
+    {
+      method: 'POST',
+      body: { email, password },
+      skipAuthRedirect: true,
+    }
+  )
+  const token = data.access_toen ?? data.access_token
+  if (!token) {
+    throw new ApiError(500, 'Login succeeded but no token was returned by the server.')
+  }
+  return token
+}
+
+export async function fetchCurrentUser(token: string): Promise<User> {
+  const { data } = await apiFetch<User>('/auth/me', { token })
+  return data
+}
+
+export async function fetchThreads(token: string): Promise<Thread[]> {
+  const { data } = await apiFetch<Thread[]>('/threads', { token })
+  return data
+}
+
+export async function createThread(token: string, title = 'New Chat'): Promise<Thread> {
+  const { data } = await apiFetch<Thread>('/threads', {
+    method: 'POST',
+    body: { title: title.slice(0, 100) || 'New Chat' },
+    token,
+  })
+  return data
+}
+
+export async function deleteThread(token: string, threadId: string): Promise<void> {
+  await apiFetch<void>(`/threads/${encodeURIComponent(threadId)}`, {
+    method: 'DELETE',
+    token,
+  })
+}
+
+export async function sendChatStandard(
+  token: string,
+  threadId: string,
+  query: string,
+  signal?: AbortSignal
+): Promise<{
+  reply: string
+  usage: UsageInfo | null
+  latencyMs: number | null
+  requestId: string | null
+}> {
+  const { data, latencyMs, requestId } = await apiFetch<{
+    thread_id: string
+    reply: string
+    usage?: unknown
+  }>('/chat', {
+    method: 'POST',
+    body: { thread_id: threadId, query },
+    token,
+    signal,
+  })
+
+  return {
+    reply: data.reply,
+    usage: normalizeUsage(data.usage),
+    latencyMs,
+    requestId,
+  }
+}
+
+export interface StreamHandlers {
+  onMeta?: (meta: { requestId: string | null; latencyMs: number | null }) => void
+  onToken: (token: string) => void
+  onUsage?: (usage: UsageInfo) => void
+}
+
+export async function sendChatStream(
+  token: string,
+  threadId: string,
+  query: string,
+  handlers: StreamHandlers,
+  signal?: AbortSignal
+): Promise<{ latencyMs: number; requestId: string | null }> {
+  const started = performance.now()
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE}/chat/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ thread_id: threadId, query }),
+      signal,
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    onTelemetry?.({
+      id: crypto.randomUUID(),
+      method: 'POST',
+      path: '/chat/stream',
+      status: 'ERR',
+      durationMs: Math.round((performance.now() - started) * 10) / 10,
+      requestId: null,
+      timestamp: new Date().toISOString(),
+    })
+    throw new ApiError(0, 'Cannot reach FastAPI backend stream endpoint.')
+  }
+
+  const fallbackMs = performance.now() - started
+  recordTelemetry('POST', '/chat/stream', res, fallbackMs)
+
+  const headerTime = res.headers.get('X-Process-Time-Ms')
+  const headerLatency = headerTime && Number.isFinite(Number(headerTime))
+    ? Number(headerTime)
+    : null
+  const requestId = res.headers.get('X-Request-ID')
+
+  if (!res.ok) {
+    const detail = await parseErrorDetail(res)
+    if (res.status === 401) {
+      onUnauthorized?.()
+    }
+    throw new ApiError(res.status, detail)
+  }
+
+  handlers.onMeta?.({ requestId, latencyMs: headerLatency })
+
+  if (!res.body) {
+    throw new ApiError(500, 'Streaming response body was empty.')
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+
+  const processEventBlock = (block: string): boolean => {
+    const lines = block.split(/\r?\n/)
+    for (const rawLine of lines) {
+      const line = rawLine.trim()
+      if (!line.startsWith('data:')) continue
+      const payload = line.slice(5).trim()
+      if (!payload) continue
+      if (payload === '[DONE]') return true
+
+      try {
+        const parsed = JSON.parse(payload) as { token?: unknown; usage?: unknown; error?: unknown }
+        if (typeof parsed.token === 'string' && parsed.token.length > 0) {
+          handlers.onToken(parsed.token)
+        }
+        if (parsed.usage) {
+          const normalized = normalizeUsage(parsed.usage)
+          if (normalized) handlers.onUsage?.(normalized)
+        }
+        if (typeof parsed.error === 'string' && parsed.error) {
+          throw new ApiError(500, parsed.error)
+        }
+      } catch (err) {
+        if (err instanceof ApiError) throw err
+        // Ignore malformed non-JSON heartbeat lines
+      }
+    }
+    return false
+  }
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const blocks = buffer.split(/\r?\n\r?\n/)
+      buffer = blocks.pop() ?? ''
+
+      for (const block of blocks) {
+        const isDone = processEventBlock(block)
+        if (isDone) {
+          return {
+            latencyMs: Math.round((performance.now() - started) * 10) / 10,
+            requestId,
+          }
+        }
+      }
+    }
+
+    if (buffer.trim()) {
+      processEventBlock(buffer)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return {
+    latencyMs: Math.round((performance.now() - started) * 10) / 10,
+    requestId,
+  }
+}
+
+export function getApiBaseLabel(): string {
+  return API_BASE === '/api' ? 'localhost:8000 (proxied)' : API_BASE
+}
