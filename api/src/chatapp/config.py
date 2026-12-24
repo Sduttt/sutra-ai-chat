@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     # Provider API keys (optional; models are enabled only when configured)
     sarvam_api_key: str | None = None
     openai_api_key: str | None = None
+    groq_api_key: str | None = None
     google_api_key: str | None = None
     anthropic_api_key: str | None = None
 

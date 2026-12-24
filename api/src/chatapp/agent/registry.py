@@ -80,6 +80,20 @@ def get_specs() -> list[ModelSpec]:
         ModelSpec("gpt-4o-mini", "OpenAI GPT-4o mini", "openai", "gpt-4o-mini", 128_000),
         ModelSpec("gpt-4o", "OpenAI GPT-4o", "openai", "gpt-4o", 128_000),
         ModelSpec(
+            "llama-3.3-70b-versatile",
+            "Groq · Llama 3.3 70B",
+            "groq",
+            "llama-3.3-70b-versatile",
+            131_072,
+        ),
+        ModelSpec(
+            "llama-3.1-8b-instant",
+            "Groq · Llama 3.1 8B Instant",
+            "groq",
+            "llama-3.1-8b-instant",
+            131_072,
+        ),
+        ModelSpec(
             "gemini-2.5-flash",
             "Gemini 2.5 Flash",
             "google",
@@ -123,6 +137,13 @@ def _check_availability(spec: ModelSpec, ollama_installed: set[str] | None = Non
             return False, "langchain-openai not installed"
         if not _has_value(settings.openai_api_key):
             return False, "OPENAI_API_KEY not configured"
+        return True, None
+
+    if spec.provider == "groq":
+        if not _has_package("langchain_groq"):
+            return False, "langchain-groq not installed"
+        if not _has_value(settings.groq_api_key):
+            return False, "GROQ_API_KEY not configured"
         return True, None
 
     if spec.provider == "google":

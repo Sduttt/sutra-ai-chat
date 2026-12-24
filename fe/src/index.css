@@ -44,6 +44,8 @@ html[data-theme="ink"] {
   --slate-blue-soft: rgba(120, 167, 216, 0.13);
   --rose: #dc6d66;
   --rose-soft: rgba(220, 109, 102, 0.13);
+  --teal: #4fb3a6;
+  --teal-soft: rgba(79, 179, 166, 0.13);
 
   --shadow-float: 0 22px 50px -18px rgba(0, 0, 0, 0.68), 0 0 0 1px var(--border-subtle);
   --shadow-pop: 0 16px 40px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--border-strong);
@@ -84,6 +86,8 @@ html[data-theme="paper"] {
   --slate-blue-soft: rgba(54, 105, 158, 0.11);
   --rose: #b8423b;
   --rose-soft: rgba(184, 66, 59, 0.11);
+  --teal: #207d72;
+  --teal-soft: rgba(32, 125, 114, 0.12);
 
   --shadow-float: 0 18px 40px -18px rgba(48, 36, 20, 0.18), 0 0 0 1px var(--border-subtle);
   --shadow-pop: 0 14px 36px -12px rgba(48, 36, 20, 0.2), 0 0 0 1px var(--border-strong);

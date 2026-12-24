@@ -9,6 +9,8 @@ function getProviderMeta(provider: string): { label: string; dot: string; bg: st
       return { label: 'Sarvam', dot: 'var(--accent)', bg: 'var(--accent-soft)' }
     case 'openai':
       return { label: 'OpenAI', dot: 'var(--sage)', bg: 'var(--sage-soft)' }
+    case 'groq':
+      return { label: 'Groq', dot: 'var(--teal)', bg: 'var(--teal-soft)' }
     case 'ollama':
       return { label: 'Ollama', dot: 'var(--slate-blue)', bg: 'var(--slate-blue-soft)' }
     case 'google':

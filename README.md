@@ -2,7 +2,7 @@
 
 A full-stack AI chat monorepo pairing a **FastAPI + LangGraph + PostgreSQL** backend (`api/`) with **Sutra**, an editorial **React + TypeScript + Vite** frontend (`fe/`).
 
-Switch seamlessly between **Sarvam**, **OpenAI**, **Google Gemini**, **Anthropic Claude**, and local **Ollama** models inside the same thread—with shared persistent memory, live web search + webpage scraping, verified clickable citations, SSE token streaming, and real-time context-window telemetry.
+Switch seamlessly between **Sarvam**, **OpenAI**, **Groq**, **Google Gemini**, **Anthropic Claude**, and local **Ollama** models inside the same thread—with shared persistent memory, live web search + webpage scraping, verified clickable citations, SSE token streaming, and real-time context-window telemetry.
 
 ---
 
@@ -78,7 +78,7 @@ ChatApp/
 - **Python 3.14+** and **[uv](https://docs.astral.sh/uv/)**
 - **Node.js 20+** and **npm**
 - *(Optional)* **[Ollama](https://ollama.com/)** for running local models
-- At least one cloud API key (e.g., Sarvam, OpenAI) **or** a running Ollama model
+- At least one cloud API key (e.g., Sarvam, OpenAI, Groq) **or** a running Ollama model
 
 ---
 
@@ -112,6 +112,7 @@ MODEL_NAME=sarvam-105b
 # Cloud API keys (leave blank to disable that provider)
 SARVAM_API_KEY=your_sarvam_api_key
 OPENAI_API_KEY=
+GROQ_API_KEY=
 GOOGLE_API_KEY=
 ANTHROPIC_API_KEY=
 
@@ -133,11 +134,15 @@ LANGCHAIN_API_KEY=
 LANGCHAIN_PROJECT=
 ```
 
-*(Optional)* To enable **Google Gemini** or **Anthropic Claude** models in addition to the already-installed Sarvam, OpenAI, and Ollama integrations:
+*(Optional)* To enable **Google Gemini** or **Anthropic Claude** models in addition to the already-installed Sarvam, OpenAI, Groq, and Ollama integrations:
 
 ```bash
 uv add langchain-google-genai langchain-anthropic
 ```
+
+**Included Groq models** (free tier via [console.groq.com](https://console.groq.com/), native tool calling, `131k` context):
+- `llama-3.3-70b-versatile` — stronger reasoning and multi-step tool use
+- `llama-3.1-8b-instant` — ultra-fast responses
 
 *(Optional — Local Ollama on 8GB RAM laptops)*: `qwen2.5:3b` (~1.9 GB download) offers the best balance of low memory usage and reliable tool calling for `web_search` / `fetch_webpage`:
 

@@ -9,7 +9,8 @@ An editorial, precision-crafted React + TypeScript AI chat workspace built for t
 - **Full Auth Flow**: Split-screen Sign In & Create Account studio with live backend `/health` pulse, password strength meter, Argon2/JWT integration, and automatic `401` session expiration handling.
 - **Thread Loom Sidebar**: Create, search/filter, time-group (`Today`, `Yesterday`, `Previous 7 Days`, `Older`), inline rename (local display label), and inline delete confirmation (no browser popups).
 - **Streaming & Standard Chat**: Real-time SSE token streaming (`POST /chat/stream`) with `AbortController` stop control, plus a toggle to test the standard JSON endpoint (`POST /chat`).
-- **Rich Markdown & Citations**: GitHub-Flavored Markdown (`remark-gfm`), syntax-highlighted code blocks (`highlight.js`) with one-click copy, and auto-extracted `web_search` citation source chips.
+- **Multi-Model Picker**: Choose between available **Sarvam**, **OpenAI**, **Groq**, **Google Gemini**, **Anthropic Claude**, and local **Ollama** models inside the composer or via `⌘K`, with dynamic context-window sizing and per-message model badges. Unavailable models appear dimmed with the backend's reason (missing API key, package, or Ollama model).
+- **Rich Markdown & Citations**: GitHub-Flavored Markdown (`remark-gfm`), syntax-highlighted code blocks (`highlight.js`) with one-click copy, and verified `web_search` / `fetch_webpage` citation source chips extracted from backend `ToolMessage` events.
 - **Live Context Window & Telemetry Inspector (`⌘B`)**:
   - Animated SVG radial context gauge (`total_tokens / context_window`, live vs estimated badge)
   - Stacked input / output / headroom token breakdown bar & cumulative session totals

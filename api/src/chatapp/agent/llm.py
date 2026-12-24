@@ -23,6 +23,15 @@ def get_llm(spec: ModelSpec | None = None):
             temperature=0.2,
         )
 
+    if target.provider == "groq":
+        from langchain_groq import ChatGroq
+
+        return ChatGroq(
+            model=target.model_name,
+            api_key=settings.groq_api_key,
+            temperature=0.2,
+        )
+
     if target.provider == "ollama":
         from langchain_ollama import ChatOllama
 

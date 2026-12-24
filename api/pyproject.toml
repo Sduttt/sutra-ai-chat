@@ -13,6 +13,7 @@ dependencies = [
     "email-validator>=2.4.0",
     "fastapi>=0.168.3",
     "langchain>=1.7.0",
+    "langchain-groq>=1.2.1",
     "langchain-ollama>=1.2.0",
     "langchain-openai>=1.8.11",
     "langchain-sarvam>=0.2.1",
