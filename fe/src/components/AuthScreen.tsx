@@ -19,6 +19,7 @@ interface AuthScreenProps {
   health: HealthState
   theme: ThemeMode
   onToggleTheme: () => void
+  onOpenServerConfig: () => void
   onAuthenticated: (token: string, email: string) => void
   notice?: string | null
 }
@@ -40,6 +41,7 @@ export function AuthScreen({
   health,
   theme,
   onToggleTheme,
+  onOpenServerConfig,
   onAuthenticated,
   notice,
 }: AuthScreenProps) {
@@ -189,13 +191,19 @@ export function AuthScreen({
         {/* Brand */}
         <div className="relative z-10 flex items-center justify-between">
           <Logo size={34} subtitle="Studio" />
-          <div
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[0.72rem] font-mono"
+          <button
+            type="button"
+            onClick={onOpenServerConfig}
+            className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[0.72rem] font-mono transition-all cursor-pointer"
             style={{
               backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
+              border:
+                health.status === 'offline'
+                  ? '1px solid rgba(220, 109, 102, 0.4)'
+                  : '1px solid var(--border-subtle)',
               color: 'var(--ink-secondary)',
             }}
+            title="Click to configure or change the backend server URL"
           >
             <span
               className="w-1.5 h-1.5 rounded-full"
@@ -212,10 +220,10 @@ export function AuthScreen({
               {health.status === 'online'
                 ? `API Online${health.latencyMs !== null ? ` · ${health.latencyMs}ms` : ''}`
                 : health.status === 'offline'
-                  ? 'API Offline'
+                  ? 'Set API URL'
                   : 'Checking API…'}
             </span>
-          </div>
+          </button>
         </div>
 
         {/* Hero Copy */}

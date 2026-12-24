@@ -8,6 +8,7 @@ import {
   MessageSquarePlus,
   Moon,
   Search,
+  Server,
   Sun,
   Zap,
 } from 'lucide-react'
@@ -30,6 +31,7 @@ interface CommandPaletteProps {
   onToggleInspector: () => void
   onToggleTransport: () => void
   onExportMarkdown: () => void
+  onOpenServerConfig: () => void
   onSignOut: () => void
 }
 
@@ -58,6 +60,7 @@ export function CommandPalette({
   onToggleInspector,
   onToggleTransport,
   onExportMarkdown,
+  onOpenServerConfig,
   onSignOut,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
@@ -115,6 +118,14 @@ export function CommandPalette({
         run: onExportMarkdown,
       },
       {
+        id: 'server-url',
+        group: 'Actions',
+        label: 'Configure Backend Server URL',
+        hint: 'API',
+        icon: Server,
+        run: onOpenServerConfig,
+      },
+      {
         id: 'sign-out',
         group: 'Actions',
         label: 'Sign out',
@@ -166,6 +177,7 @@ export function CommandPalette({
     onToggleTransport,
     onToggleTheme,
     onExportMarkdown,
+    onOpenServerConfig,
     onSignOut,
     onSelectThread,
     onSelectModel,

@@ -28,6 +28,7 @@ import {
   fetchCurrentUser,
   fetchModels,
   fetchThreads,
+  hasConfiguredApiBase,
   sendChatStandard,
   sendChatStream,
 } from './lib/api'
@@ -63,6 +64,7 @@ import { EmptyStage } from './components/EmptyStage'
 import { Logo } from './components/Logo'
 import { MessageBubble } from './components/MessageBubble'
 import { Sidebar } from './components/Sidebar'
+import { ServerConfigModal } from './components/ServerConfigModal'
 import { ToastStack } from './components/Toast'
 
 export default function App() {
@@ -71,6 +73,14 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => getStoredInspectorOpen())
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [serverModalOpen, setServerModalOpen] = useState<boolean>(() => !hasConfiguredApiBase())
+  const [serverModalReason, setServerModalReason] = useState<string | null>(() =>
+    hasConfiguredApiBase()
+      ? null
+      : 'Paste your FastAPI or Cloudflare Tunnel URL to connect this frontend.'
+  )
+  const autoPromptedOfflineRef = useRef(false)
+  const [apiVersion, setApiVersion] = useState(0)
 
   const [token, setToken] = useState<string | null>(() => getStoredToken())
   const [user, setUser] = useState<User | null>(null)
@@ -183,6 +193,10 @@ export default function App() {
   useEffect(() => {
     let active = true
     const run = async () => {
+      if (!hasConfiguredApiBase()) {
+        setHealth({ status: 'offline', latencyMs: null, lastChecked: new Date().toISOString() })
+        return
+      }
       const res = await checkHealth()
       if (!active) return
       setHealth({
@@ -190,6 +204,13 @@ export default function App() {
         latencyMs: res.latencyMs,
         lastChecked: new Date().toISOString(),
       })
+      if (!res.ok && !autoPromptedOfflineRef.current) {
+        autoPromptedOfflineRef.current = true
+        setServerModalReason(
+          'Could not reach the saved backend URL. Paste your latest Cloudflare tunnel URL to reconnect.'
+        )
+        setServerModalOpen(true)
+      }
     }
     run()
     const timer = window.setInterval(run, 30_000)
@@ -197,7 +218,7 @@ export default function App() {
       active = false
       window.clearInterval(timer)
     }
-  }, [])
+  }, [apiVersion])
 
   const applyModelsResponse = useCallback(
     (resp: { default_model: string | null; models: ModelInfo[] }) => {
@@ -276,7 +297,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [token, handleSignOut, pushToast, applyModelsResponse])
+  }, [token, apiVersion, handleSignOut, pushToast, applyModelsResponse])
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -676,6 +697,26 @@ export default function App() {
     )
   }
 
+  const handleServerConnected = useCallback(
+    (url: string, latencyMs: number | null) => {
+      autoPromptedOfflineRef.current = false
+      setServerModalReason(null)
+      setHealth({
+        status: 'online',
+        latencyMs,
+        lastChecked: new Date().toISOString(),
+      })
+      setApiVersion((v) => v + 1)
+      pushToast('success', `Connected to ${url}`)
+    },
+    [pushToast]
+  )
+
+  const openServerConfig = useCallback(() => {
+    setServerModalReason(null)
+    setServerModalOpen(true)
+  }, [])
+
   // Unauthenticated Auth Studio
   if (!user || !token) {
     return (
@@ -684,8 +725,15 @@ export default function App() {
           health={health}
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === 'ink' ? 'paper' : 'ink'))}
+          onOpenServerConfig={openServerConfig}
           onAuthenticated={handleAuthenticated}
           notice={authNotice}
+        />
+        <ServerConfigModal
+          open={serverModalOpen}
+          onClose={() => setServerModalOpen(false)}
+          onConnected={handleServerConnected}
+          reason={serverModalReason}
         />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -719,7 +767,7 @@ export default function App() {
         onDeleteThread={handleDeleteThread}
         onToggleTheme={() => setTheme((t) => (t === 'ink' ? 'paper' : 'ink'))}
         onSignOut={() => handleSignOut()}
-        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenServerConfig={openServerConfig}
       />
 
       {/* Center Stage — Conversation Canvas */}
@@ -973,7 +1021,16 @@ export default function App() {
           setTransport((t) => (t === 'stream' ? 'standard' : 'stream'))
         }
         onExportMarkdown={handleExportMarkdown}
+        onOpenServerConfig={openServerConfig}
         onSignOut={() => handleSignOut()}
+      />
+
+      {/* Dynamic Backend Server URL Modal */}
+      <ServerConfigModal
+        open={serverModalOpen}
+        onClose={() => setServerModalOpen(false)}
+        onConnected={handleServerConnected}
+        reason={serverModalReason}
       />
 
       {/* Subtle Toast Stack */}

@@ -1,7 +1,58 @@
 import type { ModelsResponse, RequestTelemetry, SourceItem, Thread, UsageInfo, User } from '../types'
+import { getStoredApiUrl, normalizeApiUrl, setStoredApiUrl } from './storage'
 import { normalizeUsage } from './tokens'
 
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '/api'
+const ENV_API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') || ''
+
+function initApiBase(): string {
+  // Support ?api=https://xxx.trycloudflare.com for instant one-click setup
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search)
+    const fromQuery = params.get('api')
+    if (fromQuery) {
+      const normalized = normalizeApiUrl(fromQuery)
+      if (normalized) {
+        setStoredApiUrl(normalized)
+        params.delete('api')
+        const qs = params.toString()
+        const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`
+        window.history.replaceState({}, '', nextUrl)
+        return normalized
+      }
+    }
+  }
+  const stored = getStoredApiUrl()
+  if (stored) return stored
+  if (ENV_API_BASE) return normalizeApiUrl(ENV_API_BASE)
+  // In Vite dev, use the /api proxy; in static prod with no URL set, return empty so UI prompts cleanly
+  return import.meta.env.DEV ? '/api' : ''
+}
+
+let activeApiBase = initApiBase()
+
+export function getApiBase(): string {
+  return activeApiBase
+}
+
+export function getDefaultEnvApiBase(): string {
+  return ENV_API_BASE ? normalizeApiUrl(ENV_API_BASE) : import.meta.env.DEV ? '/api' : ''
+}
+
+export function setRuntimeApiBase(url: string | null): string {
+  if (url && url.trim()) {
+    const normalized = normalizeApiUrl(url)
+    setStoredApiUrl(normalized)
+    activeApiBase = normalized
+  } else {
+    setStoredApiUrl(null)
+    activeApiBase = getDefaultEnvApiBase()
+  }
+  return activeApiBase
+}
+
+export function hasConfiguredApiBase(): boolean {
+  return Boolean(activeApiBase)
+}
 
 export class ApiError extends Error {
   status: number
@@ -94,7 +145,10 @@ async function apiFetch<T>(path: string, opts: RequestOptions = {}): Promise<{
   const started = performance.now()
   let res: Response
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    if (!activeApiBase) {
+      throw new ApiError(0, 'Backend URL is not configured yet. Click the API status pill to connect.')
+    }
+    res = await fetch(`${activeApiBase}${path}`, {
       method,
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -139,18 +193,29 @@ async function apiFetch<T>(path: string, opts: RequestOptions = {}): Promise<{
   return { data, latencyMs, requestId }
 }
 
-export async function checkHealth(): Promise<{ ok: boolean; latencyMs: number | null }> {
+export async function checkHealth(overrideBase?: string): Promise<{ ok: boolean; latencyMs: number | null; error?: string }> {
+  const base = overrideBase !== undefined ? normalizeApiUrl(overrideBase) : activeApiBase
+  if (!base) {
+    return { ok: false, latencyMs: null, error: 'No backend URL configured.' }
+  }
   try {
     const started = performance.now()
-    const res = await fetch(`${API_BASE}/health`, { method: 'GET' })
+    const res = await fetch(`${base}/health`, { method: 'GET' })
     const fallbackMs = performance.now() - started
     const headerTime = res.headers.get('X-Process-Time-Ms')
     const latencyMs = headerTime && Number.isFinite(Number(headerTime))
       ? Number(headerTime)
       : Math.round(fallbackMs * 10) / 10
-    return { ok: res.ok, latencyMs }
+    if (!res.ok) {
+      return { ok: false, latencyMs, error: `Server returned HTTP ${res.status}` }
+    }
+    return { ok: true, latencyMs }
   } catch {
-    return { ok: false, latencyMs: null }
+    return {
+      ok: false,
+      latencyMs: null,
+      error: 'Could not reach server. Check the URL, that uvicorn + tunnel are running, and that CORS_ORIGINS allows this site.',
+    }
   }
 }
 
@@ -279,7 +344,10 @@ export async function sendChatStream(
 
   let res: Response
   try {
-    res = await fetch(`${API_BASE}/chat/stream`, {
+    if (!activeApiBase) {
+      throw new ApiError(0, 'Backend URL is not configured yet.')
+    }
+    res = await fetch(`${activeApiBase}/chat/stream`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -414,5 +482,6 @@ export async function sendChatStream(
 }
 
 export function getApiBaseLabel(): string {
-  return API_BASE === '/api' ? 'localhost:8000 (proxied)' : API_BASE
+  if (!activeApiBase) return 'Not configured'
+  return activeApiBase === '/api' ? 'localhost:8000 (proxied)' : activeApiBase
 }

@@ -5,6 +5,42 @@ const THEME_KEY = 'sutra.ui.theme'
 const TRANSPORT_KEY = 'sutra.ui.transport'
 const INSPECTOR_KEY = 'sutra.ui.inspectorOpen'
 const MODEL_KEY = 'sutra.ui.model'
+const API_URL_KEY = 'sutra.api.baseUrl'
+
+export function normalizeApiUrl(raw: string): string {
+  let cleaned = raw.trim()
+  if (!cleaned) return ''
+  // Keep relative paths like /api intact
+  if (cleaned.startsWith('/')) {
+    return cleaned.replace(/\/+$/, '') || '/'
+  }
+  if (!/^https?:\/\//i.test(cleaned)) {
+    cleaned = `https://${cleaned}`
+  }
+  cleaned = cleaned.replace(/\/+$/, '')
+  // Strip common pasted suffixes
+  cleaned = cleaned.replace(/\/(health|docs|openapi\.json)$/i, '')
+  return cleaned
+}
+
+export function getStoredApiUrl(): string | null {
+  try {
+    const val = localStorage.getItem(API_URL_KEY)
+    return val ? normalizeApiUrl(val) : null
+  } catch {
+    return null
+  }
+}
+
+export function setStoredApiUrl(url: string | null) {
+  try {
+    const normalized = url ? normalizeApiUrl(url) : ''
+    if (normalized) localStorage.setItem(API_URL_KEY, normalized)
+    else localStorage.removeItem(API_URL_KEY)
+  } catch {
+    // ignore
+  }
+}
 
 function messagesKey(userId: string) {
   return `sutra.messages.v1.${userId}`

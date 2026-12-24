@@ -31,7 +31,7 @@ interface SidebarProps {
   onDeleteThread: (threadId: string) => void
   onToggleTheme: () => void
   onSignOut: () => void
-  onOpenPalette: () => void
+  onOpenServerConfig: () => void
 }
 
 export function Sidebar({
@@ -51,7 +51,7 @@ export function Sidebar({
   onDeleteThread,
   onToggleTheme,
   onSignOut,
-  onOpenPalette,
+  onOpenServerConfig,
 }: SidebarProps) {
   const [search, setSearch] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -355,13 +355,17 @@ export function Sidebar({
         {/* API Status Row */}
         <button
           type="button"
-          onClick={onOpenPalette}
+          onClick={onOpenServerConfig}
           className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[0.71rem] font-mono transition-colors cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
+            border:
+              health.status === 'offline'
+                ? '1px solid rgba(220, 109, 102, 0.35)'
+                : '1px solid var(--border-subtle)',
             color: 'var(--ink-secondary)',
           }}
+          title="Configure backend server URL (⌘K also available)"
         >
           <span className="flex items-center gap-1.5">
             <span
@@ -379,12 +383,12 @@ export function Sidebar({
               {health.status === 'online'
                 ? 'FastAPI Live'
                 : health.status === 'offline'
-                  ? 'API Offline'
+                  ? 'Set API URL'
                   : 'Connecting…'}
             </span>
           </span>
           <span style={{ color: 'var(--ink-faint)' }}>
-            {health.latencyMs !== null ? `${health.latencyMs}ms` : '—'}
+            {health.latencyMs !== null ? `${health.latencyMs}ms` : '⋯'}
           </span>
         </button>
 
