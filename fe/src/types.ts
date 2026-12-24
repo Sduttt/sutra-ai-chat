@@ -20,12 +20,34 @@ export interface UsageInfo {
   context_used_pct: number | null
 }
 
+export interface ModelInfo {
+  id: string
+  label: string
+  provider: string
+  context_window: number
+  supports_tools: boolean
+  available: boolean
+  reason?: string | null
+}
+
+export interface ModelsResponse {
+  default_model: string | null
+  models: ModelInfo[]
+}
+
+export interface SourceItem {
+  title: string
+  url: string
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   createdAt: string
+  model?: string
   usage?: UsageInfo | null
+  sources?: SourceItem[]
   estimatedTokens: number
   latencyMs?: number
   requestId?: string

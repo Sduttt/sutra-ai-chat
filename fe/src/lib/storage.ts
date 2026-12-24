@@ -4,6 +4,7 @@ const TOKEN_KEY = 'sutra.auth.token'
 const THEME_KEY = 'sutra.ui.theme'
 const TRANSPORT_KEY = 'sutra.ui.transport'
 const INSPECTOR_KEY = 'sutra.ui.inspectorOpen'
+const MODEL_KEY = 'sutra.ui.model'
 
 function messagesKey(userId: string) {
   return `sutra.messages.v1.${userId}`
@@ -77,6 +78,23 @@ export function getStoredInspectorOpen(): boolean {
 export function setStoredInspectorOpen(open: boolean) {
   try {
     localStorage.setItem(INSPECTOR_KEY, String(open))
+  } catch {
+    // ignore
+  }
+}
+
+export function getStoredModelId(): string | null {
+  try {
+    return localStorage.getItem(MODEL_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setStoredModelId(modelId: string | null) {
+  try {
+    if (modelId) localStorage.setItem(MODEL_KEY, modelId)
+    else localStorage.removeItem(MODEL_KEY)
   } catch {
     // ignore
   }

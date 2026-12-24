@@ -1,8 +1,9 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { ArrowUp, Square, Zap, FileJson } from 'lucide-react'
-import type { ChatTransport } from '../types'
+import type { ChatTransport, ModelInfo } from '../types'
 import { estimateTokens, formatNumber } from '../lib/tokens'
 import { getContextTone } from './ContextGauge'
+import { ModelPicker } from './ModelPicker'
 
 interface ComposerProps {
   value: string
@@ -13,6 +14,11 @@ interface ComposerProps {
   disabled: boolean
   transport: ChatTransport
   onChangeTransport: (t: ChatTransport) => void
+  models: ModelInfo[]
+  selectedModelId: string | null
+  loadingModels: boolean
+  onSelectModel: (id: string) => void
+  onRefreshModels: () => void
   contextPct: number
   onOpenInspector: () => void
 }
@@ -26,6 +32,11 @@ export function Composer({
   disabled,
   transport,
   onChangeTransport,
+  models,
+  selectedModelId,
+  loadingModels,
+  onSelectModel,
+  onRefreshModels,
   contextPct,
   onOpenInspector,
 }: ComposerProps) {
@@ -56,7 +67,7 @@ export function Composer({
     <div className="px-4 sm:px-6 pb-4 pt-2 shrink-0">
       <div className="max-w-[800px] mx-auto">
         <div
-          className="relative rounded-2xl overflow-hidden transition-all"
+          className="relative rounded-2xl transition-all"
           style={{
             backgroundColor: 'var(--bg-surface)',
             boxShadow: 'var(--shadow-float)',
@@ -80,6 +91,15 @@ export function Composer({
           {/* Toolbar */}
           <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
             <div className="flex items-center gap-1.5 flex-wrap">
+              <ModelPicker
+                models={models}
+                selectedModelId={selectedModelId}
+                loading={loadingModels}
+                disabled={isStreaming}
+                onSelect={onSelectModel}
+                onRefresh={onRefreshModels}
+              />
+
               {/* Stream / Standard Transport Toggle */}
               <div
                 className="inline-flex items-center p-0.5 rounded-lg"
@@ -179,7 +199,10 @@ export function Composer({
           </div>
 
           {/* Ultra-thin live context fill bar hugging bottom edge */}
-          <div className="h-[2px] w-full" style={{ backgroundColor: 'var(--border-subtle)' }}>
+          <div
+            className="h-[2px] w-full rounded-b-2xl overflow-hidden"
+            style={{ backgroundColor: 'var(--border-subtle)' }}
+          >
             <div
               className="h-full transition-all duration-500"
               style={{

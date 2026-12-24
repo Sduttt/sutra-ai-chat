@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { ChatMessage, RequestTelemetry, Thread } from '../types'
+import type { ChatMessage, ModelInfo, RequestTelemetry, Thread } from '../types'
 import {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MODEL_NAME,
@@ -29,6 +29,7 @@ interface ContextInspectorProps {
   onClose: () => void
   thread: Thread | null
   threadTitle: string
+  selectedModel: ModelInfo | null
   messages: ChatMessage[]
   telemetry: RequestTelemetry[]
   onExportMarkdown: () => void
@@ -42,6 +43,7 @@ export function ContextInspector({
   onClose,
   thread,
   threadTitle,
+  selectedModel,
   messages,
   telemetry,
   onExportMarkdown,
@@ -71,7 +73,11 @@ export function ContextInspector({
     0
   )
 
-  const contextWindow = latestUsage?.context_window ?? DEFAULT_CONTEXT_WINDOW
+  const contextWindow =
+    latestUsage?.context_window ??
+    selectedModel?.context_window ??
+    DEFAULT_CONTEXT_WINDOW
+  const displayModelId = selectedModel?.id ?? DEFAULT_MODEL_NAME
   const currentTotal = latestUsage ? latestUsage.total_tokens : estimatedTotal
   const isEstimated = !latestUsage
   const pct =
@@ -167,13 +173,14 @@ export function ContextInspector({
               Context Window
             </span>
             <span
-              className="text-[0.67rem] font-mono px-1.5 py-0.5 rounded"
+              className="text-[0.67rem] font-mono px-1.5 py-0.5 rounded max-w-[140px] truncate"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 color: 'var(--accent)',
               }}
+              title={selectedModel?.label ?? displayModelId}
             >
-              {DEFAULT_MODEL_NAME}
+              {displayModelId}
             </span>
           </div>
 

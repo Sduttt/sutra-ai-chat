@@ -12,6 +12,7 @@ import type {
   ChatMessage,
   ChatTransport,
   HealthState,
+  ModelInfo,
   RequestTelemetry,
   ThemeMode,
   Thread,
@@ -25,12 +26,14 @@ import {
   createThread,
   deleteThread,
   fetchCurrentUser,
+  fetchModels,
   fetchThreads,
   sendChatStandard,
   sendChatStream,
 } from './lib/api'
 import {
   getStoredInspectorOpen,
+  getStoredModelId,
   getStoredTheme,
   getStoredToken,
   getStoredTransport,
@@ -39,6 +42,7 @@ import {
   saveUserMessages,
   saveUserTitleOverrides,
   setStoredInspectorOpen,
+  setStoredModelId,
   setStoredTheme,
   setStoredToken,
   setStoredTransport,
@@ -75,6 +79,9 @@ export default function App() {
 
   const [threads, setThreads] = useState<Thread[]>([])
   const [loadingThreads, setLoadingThreads] = useState(false)
+  const [models, setModels] = useState<ModelInfo[]>([])
+  const [loadingModels, setLoadingModels] = useState(false)
+  const [selectedModelId, setSelectedModelId] = useState<string | null>(() => getStoredModelId())
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMessage[]>>({})
   const [titleOverrides, setTitleOverrides] = useState<Record<string, string>>({})
@@ -121,6 +128,10 @@ export default function App() {
     setStoredInspectorOpen(inspectorOpen)
   }, [inspectorOpen])
 
+  useEffect(() => {
+    setStoredModelId(selectedModelId)
+  }, [selectedModelId])
+
   // Persist user-scoped message transcripts & local title overrides
   useEffect(() => {
     if (user?.id) {
@@ -144,6 +155,7 @@ export default function App() {
       setToken(null)
       setUser(null)
       setThreads([])
+      setModels([])
       setActiveThreadId(null)
       setMessagesByThread({})
       setTitleOverrides({})
@@ -187,7 +199,34 @@ export default function App() {
     }
   }, [])
 
-  // Load user session and threads when token changes
+  const applyModelsResponse = useCallback(
+    (resp: { default_model: string | null; models: ModelInfo[] }) => {
+      setModels(resp.models)
+      setSelectedModelId((prev) => {
+        if (prev && resp.models.some((m) => m.id === prev && m.available)) return prev
+        if (resp.default_model && resp.models.some((m) => m.id === resp.default_model && m.available)) {
+          return resp.default_model
+        }
+        return resp.models.find((m) => m.available)?.id ?? null
+      })
+    },
+    []
+  )
+
+  const handleRefreshModels = useCallback(async () => {
+    if (!token) return
+    setLoadingModels(true)
+    try {
+      const resp = await fetchModels(token)
+      applyModelsResponse(resp)
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Failed to refresh models.')
+    } finally {
+      setLoadingModels(false)
+    }
+  }, [token, applyModelsResponse, pushToast])
+
+  // Load user session, models, and threads when token changes
   useEffect(() => {
     if (!token) {
       setBootstrapping(false)
@@ -198,14 +237,19 @@ export default function App() {
     const hydrate = async () => {
       setBootstrapping(true)
       setLoadingThreads(true)
+      setLoadingModels(true)
       try {
-        const [me, list] = await Promise.all([
+        const [me, list, modelsResp] = await Promise.all([
           fetchCurrentUser(token),
           fetchThreads(token),
+          fetchModels(token).catch(() => null),
         ])
         if (cancelled) return
         setUser(me)
         setThreads(list)
+        if (modelsResp) {
+          applyModelsResponse(modelsResp)
+        }
         setMessagesByThread(loadUserMessages(me.id))
         setTitleOverrides(loadUserTitleOverrides(me.id))
         setActiveThreadId((prev) => {
@@ -223,6 +267,7 @@ export default function App() {
         if (!cancelled) {
           setBootstrapping(false)
           setLoadingThreads(false)
+          setLoadingModels(false)
         }
       }
     }
@@ -231,7 +276,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [token, handleSignOut, pushToast])
+  }, [token, handleSignOut, pushToast, applyModelsResponse])
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -294,21 +339,27 @@ export default function App() {
     setTimeout(() => scrollToBottom('auto'), 20)
   }, [activeThreadId, scrollToBottom])
 
+  const selectedModel = useMemo(
+    () => models.find((m) => m.id === selectedModelId) ?? null,
+    [models, selectedModelId]
+  )
+
   // Context pct calculation for header mini-ring & composer edge bar
   const contextSummary = useMemo(() => {
+    const activeWindow = selectedModel?.context_window ?? DEFAULT_CONTEXT_WINDOW
     const withUsage = activeMessages.filter((m) => m.role === 'assistant' && m.usage)
     if (withUsage.length > 0) {
       const latest = withUsage[withUsage.length - 1].usage!
-      const windowSize = latest.context_window ?? DEFAULT_CONTEXT_WINDOW
+      const windowSize = latest.context_window ?? activeWindow
       const pct =
         latest.context_used_pct ??
         Number(((latest.total_tokens / windowSize) * 100).toFixed(2))
       return { pct, tokens: latest.total_tokens, isEst: false }
     }
     const est = activeMessages.reduce((s, m) => s + m.estimatedTokens, 0)
-    const pct = Number(((est / DEFAULT_CONTEXT_WINDOW) * 100).toFixed(2))
+    const pct = Number(((est / activeWindow) * 100).toFixed(2))
     return { pct, tokens: est, isEst: true }
-  }, [activeMessages])
+  }, [activeMessages, selectedModel])
 
   const latestLatencyMs = useMemo(() => {
     const found = [...activeMessages].reverse().find((m) => m.latencyMs !== undefined)
@@ -439,6 +490,7 @@ export default function App() {
         role: 'assistant',
         content: '',
         createdAt: now,
+        model: selectedModelId ?? undefined,
         estimatedTokens: 0,
         transport,
         status: 'streaming',
@@ -489,10 +541,18 @@ export default function App() {
                   }
                 })
               },
-              onUsage: (usage) => {
-                updateAssistant((m) => ({ ...m, usage }))
+              onSources: (sources) => {
+                updateAssistant((m) => ({ ...m, sources }))
+              },
+              onUsage: (usage, modelName) => {
+                updateAssistant((m) => ({
+                  ...m,
+                  usage,
+                  model: modelName ?? m.model,
+                }))
               },
             },
+            selectedModelId,
             controller.signal
           )
 
@@ -503,10 +563,18 @@ export default function App() {
             requestId: meta.requestId ?? m.requestId,
           }))
         } else {
-          const res = await sendChatStandard(token, targetThreadId, query, controller.signal)
+          const res = await sendChatStandard(
+            token,
+            targetThreadId,
+            query,
+            selectedModelId,
+            controller.signal
+          )
           updateAssistant((m) => ({
             ...m,
             content: res.reply,
+            model: res.model ?? m.model,
+            sources: res.sources.length > 0 ? res.sources : m.sources,
             estimatedTokens: estimateTokens(res.reply),
             usage: res.usage,
             latencyMs: res.latencyMs ?? undefined,
@@ -536,7 +604,7 @@ export default function App() {
         setIsStreaming(false)
       }
     },
-    [token, isStreaming, activeThreadId, threads, titleOverrides, messagesByThread, transport, pushToast]
+    [token, isStreaming, activeThreadId, threads, titleOverrides, messagesByThread, transport, selectedModelId, pushToast]
   )
 
   const handleRegenerate = useCallback(() => {
@@ -800,7 +868,11 @@ export default function App() {
           className="flex-1 overflow-y-auto sutra-scroll"
         >
           {activeMessages.length === 0 ? (
-            <EmptyStage userEmail={user.email} onPickPrompt={(p) => sendQuery(p)} />
+            <EmptyStage
+              userEmail={user.email}
+              selectedModel={selectedModel}
+              onPickPrompt={(p) => sendQuery(p)}
+            />
           ) : (
             <div className="max-w-[800px] mx-auto px-4 sm:px-6 pt-7 pb-8 space-y-7">
               {activeMessages.map((msg) => (
@@ -847,6 +919,15 @@ export default function App() {
           disabled={false}
           transport={transport}
           onChangeTransport={setTransport}
+          models={models}
+          selectedModelId={selectedModelId}
+          loadingModels={loadingModels}
+          onSelectModel={(id) => {
+            setSelectedModelId(id)
+            const picked = models.find((m) => m.id === id)
+            if (picked) pushToast('info', `Switched to ${picked.label}`)
+          }}
+          onRefreshModels={handleRefreshModels}
           contextPct={contextSummary.pct}
           onOpenInspector={() => setInspectorOpen(true)}
         />
@@ -858,6 +939,7 @@ export default function App() {
         onClose={() => setInspectorOpen(false)}
         thread={activeThread}
         threadTitle={activeTitle}
+        selectedModel={selectedModel}
         messages={activeMessages}
         telemetry={telemetry}
         onExportMarkdown={handleExportMarkdown}
@@ -873,10 +955,17 @@ export default function App() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         threads={threads}
+        models={models}
+        selectedModelId={selectedModelId}
         titleOverrides={titleOverrides}
         theme={theme}
         transport={transport}
         onSelectThread={(id) => setActiveThreadId(id)}
+        onSelectModel={(id) => {
+          setSelectedModelId(id)
+          const picked = models.find((m) => m.id === id)
+          if (picked) pushToast('info', `Switched to ${picked.label}`)
+        }}
         onNewThread={handleNewThread}
         onToggleTheme={() => setTheme((t) => (t === 'ink' ? 'paper' : 'ink'))}
         onToggleInspector={() => setInspectorOpen((v) => !v)}

@@ -1,4 +1,4 @@
-import type { RequestTelemetry, Thread, UsageInfo, User } from '../types'
+import type { ModelsResponse, RequestTelemetry, SourceItem, Thread, UsageInfo, User } from '../types'
 import { normalizeUsage } from './tokens'
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '/api'
@@ -191,6 +191,11 @@ export async function fetchThreads(token: string): Promise<Thread[]> {
   return data
 }
 
+export async function fetchModels(token: string): Promise<ModelsResponse> {
+  const { data } = await apiFetch<ModelsResponse>('/models', { token })
+  return data
+}
+
 export async function createThread(token: string, title = 'New Chat'): Promise<Thread> {
   const { data } = await apiFetch<Thread>('/threads', {
     method: 'POST',
@@ -211,26 +216,39 @@ export async function sendChatStandard(
   token: string,
   threadId: string,
   query: string,
+  model?: string | null,
   signal?: AbortSignal
 ): Promise<{
   reply: string
+  model?: string
+  sources: SourceItem[]
   usage: UsageInfo | null
   latencyMs: number | null
   requestId: string | null
 }> {
+  const body: { thread_id: string; query: string; model?: string } = {
+    thread_id: threadId,
+    query,
+  }
+  if (model) body.model = model
+
   const { data, latencyMs, requestId } = await apiFetch<{
     thread_id: string
     reply: string
+    model?: string
+    sources?: SourceItem[]
     usage?: unknown
   }>('/chat', {
     method: 'POST',
-    body: { thread_id: threadId, query },
+    body,
     token,
     signal,
   })
 
   return {
     reply: data.reply,
+    model: data.model,
+    sources: Array.isArray(data.sources) ? data.sources : [],
     usage: normalizeUsage(data.usage),
     latencyMs,
     requestId,
@@ -240,7 +258,8 @@ export async function sendChatStandard(
 export interface StreamHandlers {
   onMeta?: (meta: { requestId: string | null; latencyMs: number | null }) => void
   onToken: (token: string) => void
-  onUsage?: (usage: UsageInfo) => void
+  onSources?: (sources: SourceItem[]) => void
+  onUsage?: (usage: UsageInfo, model?: string) => void
 }
 
 export async function sendChatStream(
@@ -248,9 +267,16 @@ export async function sendChatStream(
   threadId: string,
   query: string,
   handlers: StreamHandlers,
+  model?: string | null,
   signal?: AbortSignal
 ): Promise<{ latencyMs: number; requestId: string | null }> {
   const started = performance.now()
+  const body: { thread_id: string; query: string; model?: string } = {
+    thread_id: threadId,
+    query,
+  }
+  if (model) body.model = model
+
   let res: Response
   try {
     res = await fetch(`${API_BASE}/chat/stream`, {
@@ -260,7 +286,7 @@ export async function sendChatStream(
         Accept: 'text/event-stream',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ thread_id: threadId, query }),
+      body: JSON.stringify(body),
       signal,
     })
   } catch (err) {
@@ -314,13 +340,34 @@ export async function sendChatStream(
       if (payload === '[DONE]') return true
 
       try {
-        const parsed = JSON.parse(payload) as { token?: unknown; usage?: unknown; error?: unknown }
+        const parsed = JSON.parse(payload) as {
+          token?: unknown
+          sources?: unknown
+          usage?: unknown
+          model?: unknown
+          error?: unknown
+        }
         if (typeof parsed.token === 'string' && parsed.token.length > 0) {
           handlers.onToken(parsed.token)
         }
+        if (Array.isArray(parsed.sources)) {
+          const validSources = parsed.sources.filter(
+            (item): item is SourceItem =>
+              Boolean(
+                item &&
+                  typeof item === 'object' &&
+                  typeof (item as { url?: unknown }).url === 'string' &&
+                  typeof (item as { title?: unknown }).title === 'string'
+              )
+          )
+          if (validSources.length > 0) {
+            handlers.onSources?.(validSources)
+          }
+        }
         if (parsed.usage) {
           const normalized = normalizeUsage(parsed.usage)
-          if (normalized) handlers.onUsage?.(normalized)
+          const modelName = typeof parsed.model === 'string' ? parsed.model : undefined
+          if (normalized) handlers.onUsage?.(normalized, modelName)
         }
         if (typeof parsed.error === 'string' && parsed.error) {
           throw new ApiError(500, parsed.error)

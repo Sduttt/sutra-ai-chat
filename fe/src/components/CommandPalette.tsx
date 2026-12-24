@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Cpu,
   Download,
   Layers,
   LogOut,
@@ -10,16 +11,20 @@ import {
   Sun,
   Zap,
 } from 'lucide-react'
-import type { ChatTransport, ThemeMode, Thread } from '../types'
+import type { ChatTransport, ModelInfo, ThemeMode, Thread } from '../types'
+import { formatCompact } from '../lib/tokens'
 
 interface CommandPaletteProps {
   open: boolean
   onClose: () => void
   threads: Thread[]
+  models: ModelInfo[]
+  selectedModelId: string | null
   titleOverrides: Record<string, string>
   theme: ThemeMode
   transport: ChatTransport
   onSelectThread: (id: string) => void
+  onSelectModel: (id: string) => void
   onNewThread: () => void
   onToggleTheme: () => void
   onToggleInspector: () => void
@@ -30,7 +35,7 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string
-  group: 'Actions' | 'Threads'
+  group: 'Actions' | 'Models' | 'Threads'
   label: string
   hint?: string
   icon: typeof Search
@@ -41,10 +46,13 @@ export function CommandPalette({
   open,
   onClose,
   threads,
+  models,
+  selectedModelId,
   titleOverrides,
   theme,
   transport,
   onSelectThread,
+  onSelectModel,
   onNewThread,
   onToggleTheme,
   onToggleInspector,
@@ -116,6 +124,17 @@ export function CommandPalette({
       },
     ]
 
+    const modelItems: PaletteItem[] = models
+      .filter((m) => m.available)
+      .map((m) => ({
+        id: `model-${m.id}`,
+        group: 'Models',
+        label: m.label,
+        hint: `${m.id === selectedModelId ? 'Active · ' : ''}${formatCompact(m.context_window)}`,
+        icon: Cpu,
+        run: () => onSelectModel(m.id),
+      }))
+
     const threadItems: PaletteItem[] = threads.map((t) => ({
       id: `thread-${t.thread_id}`,
       group: 'Threads',
@@ -125,7 +144,7 @@ export function CommandPalette({
       run: () => onSelectThread(t.thread_id),
     }))
 
-    const all = [...actions, ...threadItems]
+    const all = [...actions, ...modelItems, ...threadItems]
     if (!query.trim()) return all
     const q = query.toLowerCase()
     return all.filter(
@@ -137,6 +156,8 @@ export function CommandPalette({
   }, [
     query,
     threads,
+    models,
+    selectedModelId,
     titleOverrides,
     theme,
     transport,
@@ -147,6 +168,7 @@ export function CommandPalette({
     onExportMarkdown,
     onSignOut,
     onSelectThread,
+    onSelectModel,
   ])
 
   useEffect(() => {

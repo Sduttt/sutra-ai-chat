@@ -1,7 +1,10 @@
 import { ArrowUpRight, Brain, Code2, Globe, Sparkles } from 'lucide-react'
+import type { ModelInfo } from '../types'
+import { formatCompact } from '../lib/tokens'
 
 interface EmptyStageProps {
   userEmail: string
+  selectedModel: ModelInfo | null
   onPickPrompt: (prompt: string) => void
 }
 
@@ -40,7 +43,7 @@ const STARTERS = [
   },
 ]
 
-export function EmptyStage({ userEmail, onPickPrompt }: EmptyStageProps) {
+export function EmptyStage({ userEmail, selectedModel, onPickPrompt }: EmptyStageProps) {
   const firstName = userEmail.split('@')[0]?.replace(/[._-]/g, ' ') || 'there'
   const greetingName = firstName.charAt(0).toUpperCase() + firstName.slice(1)
 
@@ -65,7 +68,11 @@ export function EmptyStage({ userEmail, onPickPrompt }: EmptyStageProps) {
             }}
           >
             <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
-            <span>sarvam-105b · Web Search · Persistent Memory</span>
+            <span>
+              {selectedModel
+                ? `${selectedModel.label} · ${formatCompact(selectedModel.context_window)} ctx${selectedModel.supports_tools ? ' · Web Search' : ''}`
+                : 'Persistent Memory · Live Context'}
+            </span>
           </div>
 
           <h1

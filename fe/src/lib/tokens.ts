@@ -122,11 +122,15 @@ export function buildMarkdownExport(thread: Thread, title: string, messages: Cha
 
   const body = messages
     .map((m) => {
-      const role = m.role === 'user' ? '### You' : '### Sutra'
+      const role = m.role === 'user' ? '### You' : `### Sutra${m.model ? ` (${m.model})` : ''}`
+      const sourcesBlock =
+        m.sources && m.sources.length > 0
+          ? `\n\n**Sources:**\n${m.sources.map((s) => `- [${s.title}](${s.url})`).join('\n')}`
+          : ''
       const meta = m.usage
         ? `\n\n<sub>${formatNumber(m.usage.total_tokens)} tokens (${m.usage.context_used_pct ?? 0}% context)</sub>`
         : ''
-      return `${role}\n\n${m.content}${meta}`
+      return `${role}\n\n${m.content}${sourcesBlock}${meta}`
     })
     .join('\n\n---\n\n')
 

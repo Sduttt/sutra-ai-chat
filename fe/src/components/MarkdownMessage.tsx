@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import hljs from 'highlight.js/lib/common'
 import { Check, Copy, ExternalLink, Globe } from 'lucide-react'
 import { extractCitations } from '../lib/tokens'
+import type { SourceItem } from '../types'
 
 interface CodeBlockProps {
   language: string
@@ -79,10 +80,48 @@ function CodeBlock({ language, code }: CodeBlockProps) {
 interface MarkdownMessageProps {
   content: string
   streaming?: boolean
+  sources?: SourceItem[]
 }
 
-export function MarkdownMessage({ content, streaming = false }: MarkdownMessageProps) {
-  const citations = useMemo(() => (streaming ? [] : extractCitations(content)), [content, streaming])
+export function MarkdownMessage({
+  content,
+  streaming = false,
+  sources = [],
+}: MarkdownMessageProps) {
+  const citations = useMemo(() => {
+    const merged: Array<{ url: string; label: string; title: string }> = []
+    const seen = new Set<string>()
+
+    // Prefer verified web_search sources emitted by the backend ToolMessage
+    for (const s of sources) {
+      try {
+        const parsed = new URL(s.url)
+        if (seen.has(parsed.href)) continue
+        seen.add(parsed.href)
+        const host = parsed.hostname.replace(/^www\./, '')
+        merged.push({
+          url: parsed.href,
+          label: s.title ? `${s.title.slice(0, 44)}${s.title.length > 44 ? '…' : ''} · ${host}` : host,
+          title: s.title || parsed.href,
+        })
+      } catch {
+        // skip invalid URLs
+      }
+      if (merged.length >= 6) break
+    }
+
+    // Also include any inline URLs cited directly inside markdown text
+    if (!streaming && merged.length < 6) {
+      for (const c of extractCitations(content)) {
+        if (seen.has(c.url)) continue
+        seen.add(c.url)
+        merged.push({ url: c.url, label: c.label, title: c.url })
+        if (merged.length >= 6) break
+      }
+    }
+
+    return merged
+  }, [content, streaming, sources])
 
   return (
     <div>
@@ -143,13 +182,13 @@ export function MarkdownMessage({ content, streaming = false }: MarkdownMessageP
                 href={src.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[0.73rem] font-mono transition-all max-w-[260px]"
+                className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[0.73rem] font-mono transition-all max-w-[320px]"
                 style={{
                   backgroundColor: 'var(--slate-blue-soft)',
                   border: '1px solid rgba(120, 167, 216, 0.22)',
                   color: 'var(--slate-blue)',
                 }}
-                title={src.url}
+                title={`${src.title}\n${src.url}`}
               >
                 <span className="truncate">{src.label}</span>
                 <ExternalLink className="w-3 h-3 shrink-0 opacity-65 group-hover:opacity-100" />

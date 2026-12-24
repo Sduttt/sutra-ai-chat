@@ -1,21 +1,43 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 import os
 
-class Settings (BaseSettings):
-    sarvam_api_key: str
-    model_name: str
+
+class Settings(BaseSettings):
+    # Default model ID (optional; falls back to first available model)
+    model_name: str | None = None
+
+    # Provider API keys (optional; models are enabled only when configured)
+    sarvam_api_key: str | None = None
+    openai_api_key: str | None = None
+    google_api_key: str | None = None
+    anthropic_api_key: str | None = None
+
+    # Local Ollama config
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str | None = None
+
+    # Auth
     jwt_secret_key: str
     jwt_algorithm: str
     jwt_expire_minutes: int
-    langchain_api_key: str
-    langchain_tracing_v2: bool = True
-    langchain_project: str
-    database_url:str
+
+    # LangSmith tracing (optional when disabled)
+    langchain_api_key: str | None = None
+    langchain_tracing_v2: bool = False
+    langchain_project: str | None = None
+
+    # Database
+    database_url: str
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-settings=Settings()
 
+settings = Settings()
 
-os.environ["LANGCHAIN_TRACING_V2"] = "true" if settings.langchain_tracing_v2 else "false"
-os.environ["LANGCHAIN_API_KEY"] = settings.langchain_api_key
-os.environ["LANGCHAIN_PROJECT"] = settings.langchain_project
+if settings.langchain_tracing_v2 and settings.langchain_api_key:
+    os.environ["LANGCHAIN_TRACING_V2"] = "true"
+    os.environ["LANGCHAIN_API_KEY"] = settings.langchain_api_key
+    if settings.langchain_project:
+        os.environ["LANGCHAIN_PROJECT"] = settings.langchain_project
+else:
+    os.environ["LANGCHAIN_TRACING_V2"] = "false"

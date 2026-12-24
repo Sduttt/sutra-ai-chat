@@ -4,14 +4,13 @@ from contextlib import asynccontextmanager
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg_pool import AsyncConnectionPool
 
-
 from chatapp.middleware import log_req_midddleware
 from chatapp.config import settings
 from chatapp.db import init_db
-from chatapp.agent.graph import build_agent
 
 from chatapp.routers.auth import router as auth_router
-from chatapp.routers.chats import  router as chats_router
+from chatapp.routers.chats import router as chats_router
+from chatapp.routers.models import router as models_router
 from chatapp.routers.threads import router as threads_router
 
 
@@ -28,7 +27,7 @@ async def lifespan(app: FastAPI):
         await checkpointer.setup()
 
         app.state.checkpointer = checkpointer
-        app.state.agent = build_agent(checkpointer)
+        app.state.agents = {}
         yield
 
 
@@ -36,7 +35,7 @@ app = FastAPI(title="AI Chat APP", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173", "http://localhost:3000"],
+    allow_origins=["http://localhost:3000", "http://localhost:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -51,5 +50,6 @@ def health():
 
 
 app.include_router(auth_router)
+app.include_router(models_router)
 app.include_router(threads_router)
 app.include_router(chats_router)
