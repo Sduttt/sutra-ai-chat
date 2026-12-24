@@ -6,7 +6,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from chatapp.middleware import log_req_midddleware
 from chatapp.config import settings
-from chatapp.db import init_db
+from chatapp.db import direct_database_url, init_db
 
 from chatapp.routers.auth import router as auth_router
 from chatapp.routers.chats import router as chats_router
@@ -19,7 +19,7 @@ async def lifespan(app: FastAPI):
     init_db()
 
     async with AsyncConnectionPool(
-        conninfo=settings.database_url,
+        conninfo=direct_database_url,
         max_size=10,
         kwargs={"autocommit": True},
     ) as pool:
@@ -33,12 +33,19 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AI Chat APP", version="1.0.0", lifespan=lifespan)
 
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in settings.cors_origins.split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID", "X-Process-Time-Ms"],
 )
 
 app.middleware("http")(log_req_midddleware)

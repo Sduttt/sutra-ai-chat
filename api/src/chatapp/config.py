@@ -27,10 +27,14 @@ class Settings(BaseSettings):
     langchain_tracing_v2: bool = False
     langchain_project: str | None = None
 
-    # Database
-    database_url: str
+    # CORS (comma-separated allowed frontend origins, e.g. https://your-site.netlify.app)
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # Database (pooled for app queries; unpooled/direct for DDL & LangGraph checkpointer)
+    database_url: str
+    database_url_unpooled: str | None = None
+
+    model_config = SettingsConfigDict(env_file=("../.env.local", ".env"), extra="ignore")
 
 
 settings = Settings()
