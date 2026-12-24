@@ -680,23 +680,6 @@ export default function App() {
     pushToast('info', 'Cleared local view. Server memory remains intact.')
   }, [activeThreadId, pushToast])
 
-  // Splash loading during initial token verification
-  if (bootstrapping) {
-    return (
-      <div
-        className="sutra-grain h-full w-full flex flex-col items-center justify-center gap-4"
-        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--ink-primary)' }}
-      >
-        <Logo size={42} subtitle="Restoring session" />
-        <div className="flex items-center gap-1.5 mt-1">
-          <span className="w-1.5 h-1.5 rounded-full wave-dot" style={{ backgroundColor: 'var(--accent)' }} />
-          <span className="w-1.5 h-1.5 rounded-full wave-dot" style={{ backgroundColor: 'var(--accent)' }} />
-          <span className="w-1.5 h-1.5 rounded-full wave-dot" style={{ backgroundColor: 'var(--accent)' }} />
-        </div>
-      </div>
-    )
-  }
-
   const handleServerConnected = useCallback(
     (url: string, latencyMs: number | null) => {
       autoPromptedOfflineRef.current = false
@@ -716,6 +699,23 @@ export default function App() {
     setServerModalReason(null)
     setServerModalOpen(true)
   }, [])
+
+  // Splash loading during initial token verification
+  if (bootstrapping) {
+    return (
+      <div
+        className="sutra-grain h-full w-full flex flex-col items-center justify-center gap-4"
+        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--ink-primary)' }}
+      >
+        <Logo size={42} subtitle="Restoring session" />
+        <div className="flex items-center gap-1.5 mt-1">
+          <span className="w-1.5 h-1.5 rounded-full wave-dot" style={{ backgroundColor: 'var(--accent)' }} />
+          <span className="w-1.5 h-1.5 rounded-full wave-dot" style={{ backgroundColor: 'var(--accent)' }} />
+          <span className="w-1.5 h-1.5 rounded-full wave-dot" style={{ backgroundColor: 'var(--accent)' }} />
+        </div>
+      </div>
+    )
+  }
 
   // Unauthenticated Auth Studio
   if (!user || !token) {
