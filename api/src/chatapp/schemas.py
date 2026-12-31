@@ -80,3 +80,11 @@ class ChatResponse(BaseModel):
     model: str | None = None
     usage: UsageInfo | None = None
     sources: list[SourceInfo] = []
+
+class DocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    document_id: str
+    filename: str
+    chunk_count: int
+    created_at: datetime

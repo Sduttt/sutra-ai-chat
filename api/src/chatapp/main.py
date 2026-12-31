@@ -12,6 +12,7 @@ from chatapp.routers.auth import router as auth_router
 from chatapp.routers.chats import router as chats_router
 from chatapp.routers.models import router as models_router
 from chatapp.routers.threads import router as threads_router
+from chatapp.routers.documents import router as documents_router
 
 
 @asynccontextmanager
@@ -60,3 +61,4 @@ app.include_router(auth_router)
 app.include_router(models_router)
 app.include_router(threads_router)
 app.include_router(chats_router)
+app.include_router(documents_router)

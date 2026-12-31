@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str
     jwt_expire_minutes: int
 
+    # Embeddings (RAG)
+    embedding_provider: str = "ollama"       # "ollama" or "openai"
+    embedding_model: str = "nomic-embed-text"
+    embedding_dims: int = 768                # 1536 for text-embedding-3-small
+
     # LangSmith tracing (optional when disabled)
     langchain_api_key: str | None = None
     langchain_tracing_v2: bool = False
