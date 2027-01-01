@@ -6,6 +6,12 @@ from contextvars import ContextVar
 from urllib.parse import urlparse
 import socket
 import ipaddress
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from chatapp.agent.embeddings import embed_query
+from chatapp.db import engine
+from chatapp.models import Document, DocumentChunk
+
 
 MAX_FETCHES_PER_TURN = 2
 MAX_CHARS = 3500
@@ -18,9 +24,13 @@ MAX_CHARS = 3500
 _turn_state: ContextVar[dict | None] = ContextVar("turn_state", default=None)
 
 
-def reset_turn_fetch_state() -> None:
-    _turn_state.set({"count": 0, "allowed_urls": set()})
-
+def reset_turn_fetch_state(user_id: str | None = None, thread_id: str | None = None) -> None:
+    _turn_state.set({
+        "count": 0,
+        "allowed_urls": set(),
+        "user_id": user_id,
+        "thread_id": thread_id,
+    })
 
 def _get_turn_state() -> dict:
     state = _turn_state.get()
@@ -119,3 +129,46 @@ def fetch_webpage(url: str) -> str:
 
     # Matches your existing _extract_sources() regex format!
     return f"Title: {title}\nURL: {clean_url}\nContent:\n{snippet}"
+
+@tool
+def search_documents(query: str) -> str:
+    """Search the user's uploaded documents for relevant content."""
+    state = _get_turn_state()
+    user_id = state.get("user_id")
+    thread_id = state.get("thread_id")
+
+    if not user_id or not thread_id:
+        return "No user/thread context available for document search."
+
+    try:
+        query_vec = embed_query(query)
+    except Exception as exc:
+        return f"Document search failed during embedding: {exc}"
+    
+    distance= DocumentChunk.embedding.cosine_distance(query_vec).label("distance")
+
+    stmt = (
+        select(Document.filename, DocumentChunk.page_number, DocumentChunk.content, distance)
+        .join(Document, Document.id == DocumentChunk.document_id)
+        .where(DocumentChunk.user_id == user_id,
+             (Document.thread_id.is_(None)) | (Document.thread_id == thread_id),)
+        ).order_by(distance.asc()).limit(5)
+
+    with Session(engine) as session:
+        rows = session.execute(stmt).all()
+
+    matches = [r for r in rows if r.distance is None or r.distance < 0.65]
+    if not matches:
+        return "No relevant passages found in the user's uploaded documents."
+
+    parts, total_len = [], 0
+
+    for filename, page_num, content, _dist in matches:
+        loc = f"page {page_num}" if page_num else "text"
+        block = f"Document: {filename} ({loc})\nContent: {content.strip()}"
+        if total_len + len(block) > 3500:
+            break
+        parts.append(block)
+        total_len += len(block)
+
+    return "\n\n".join(parts)

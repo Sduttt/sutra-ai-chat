@@ -112,10 +112,10 @@ async def chat(
     _verify_thread_ownership(payload.thread_id, current_user.id, session)
 
     agent, spec = _resolve_agent(request, payload.model)
-    reset_turn_fetch_state()
+    reset_turn_fetch_state(user_id=current_user.id, thread_id=payload.thread_id)
     config = {
         "configurable": {"thread_id": payload.thread_id},
-        "recursion_limit": 10,  # Safety net against infinite tool loops
+        "recursion_limit": 12,  # Safety net against infinite tool loops
     }
 
     try:
@@ -157,12 +157,12 @@ async def chat_stream(
     agent, spec = _resolve_agent(request, payload.model)
     config = {
         "configurable": {"thread_id": payload.thread_id},
-        "recursion_limit": 10,  # Safety net against infinite tool loops
+        "recursion_limit": 12,  # Safety net against infinite tool loops
     }
 
     async def event_generator():
         # Reset inside the generator so it executes in the streaming task's context
-        reset_turn_fetch_state()
+        reset_turn_fetch_state(user_id=current_user.id, thread_id=payload.thread_id)
         last_usage = None
         seen_urls: set[str] = set()
         collected_sources: list[dict] = []
