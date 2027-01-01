@@ -1,5 +1,5 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { ArrowUp, Square, Zap, FileJson } from 'lucide-react'
+import { useEffect, useRef, type ChangeEvent, type KeyboardEvent } from 'react'
+import { ArrowUp, FileText, Paperclip, Square, Zap, FileJson } from 'lucide-react'
 import type { ChatTransport, ModelInfo } from '../types'
 import { estimateTokens, formatNumber } from '../lib/tokens'
 import { getContextTone } from './ContextGauge'
@@ -19,6 +19,9 @@ interface ComposerProps {
   loadingModels: boolean
   onSelectModel: (id: string) => void
   onRefreshModels: () => void
+  documentCount: number
+  uploadingDocName: string | null
+  onUploadFile: (file: File) => void
   contextPct: number
   onOpenInspector: () => void
 }
@@ -37,12 +40,22 @@ export function Composer({
   loadingModels,
   onSelectModel,
   onRefreshModels,
+  documentCount,
+  uploadingDocName,
+  onUploadFile,
   contextPct,
   onOpenInspector,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const draftTokens = estimateTokens(value)
   const canSend = value.trim().length > 0 && !isStreaming && !disabled
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (file) onUploadFile(file)
+  }
 
   useEffect(() => {
     const el = textareaRef.current
@@ -73,6 +86,32 @@ export function Composer({
             boxShadow: 'var(--shadow-float)',
           }}
         >
+          {/* Hidden file input for RAG document upload */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+
+          {/* Upload progress / attached docs strip */}
+          {uploadingDocName && (
+            <div className="px-3.5 pt-2.5">
+              <div
+                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-[0.73rem] font-mono"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  border: '1px solid var(--border-accent)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <span className="w-3 h-3 rounded-full border-2 border-current border-t-transparent animate-spin shrink-0" />
+                <span className="truncate max-w-[260px]">Indexing {uploadingDocName}…</span>
+              </div>
+            </div>
+          )}
+
           <textarea
             ref={textareaRef}
             rows={1}
@@ -91,6 +130,23 @@ export function Composer({
           {/* Toolbar */}
           <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
             <div className="flex items-center gap-1.5 flex-wrap">
+              {/* Attach Document (RAG) */}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={Boolean(uploadingDocName) || disabled}
+                className="h-[28px] w-[28px] inline-flex items-center justify-center rounded-lg transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-subtle)',
+                  color: uploadingDocName ? 'var(--accent)' : 'var(--ink-secondary)',
+                }}
+                title="Upload PDF, TXT, or Markdown for document Q&A (max 10 MB)"
+                aria-label="Upload document"
+              >
+                <Paperclip className="w-3.5 h-3.5" />
+              </button>
+
               <ModelPicker
                 models={models}
                 selectedModelId={selectedModelId}
@@ -135,6 +191,25 @@ export function Composer({
                   <span>JSON</span>
                 </button>
               </div>
+
+              {documentCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenInspector}
+                  className="inline-flex items-center gap-1 text-[0.69rem] font-mono px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                  style={{
+                    color: 'var(--sage)',
+                    backgroundColor: 'var(--sage-soft)',
+                    border: '1px solid rgba(99, 176, 139, 0.25)',
+                  }}
+                  title="View uploaded documents in Context Inspector"
+                >
+                  <FileText className="w-3 h-3" />
+                  <span>
+                    {documentCount} doc{documentCount === 1 ? '' : 's'}
+                  </span>
+                </button>
+              )}
 
               {draftTokens > 0 && (
                 <span

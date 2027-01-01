@@ -1,4 +1,12 @@
-import type { ModelsResponse, RequestTelemetry, SourceItem, Thread, UsageInfo, User } from '../types'
+import type {
+  DocumentItem,
+  ModelsResponse,
+  RequestTelemetry,
+  SourceItem,
+  Thread,
+  UsageInfo,
+  User,
+} from '../types'
 import { getStoredApiUrl, normalizeApiUrl, setStoredApiUrl } from './storage'
 import { normalizeUsage } from './tokens'
 
@@ -275,6 +283,88 @@ export async function deleteThread(token: string, threadId: string): Promise<voi
     method: 'DELETE',
     token,
   })
+}
+
+function normalizeDocument(raw: unknown): DocumentItem {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    document_id: String(r.document_id ?? r.id ?? ''),
+    filename: String(r.filename ?? 'document'),
+    thread_id: typeof r.thread_id === 'string' ? r.thread_id : null,
+    chunk_count: typeof r.chunk_count === 'number' ? r.chunk_count : Number(r.chunk_count ?? 0) || 0,
+    created_at: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
+  }
+}
+
+export async function uploadDocument(
+  token: string,
+  file: File,
+  threadId?: string | null
+): Promise<DocumentItem> {
+  if (!activeApiBase) {
+    throw new ApiError(0, 'Backend URL is not configured yet. Click the API status pill to connect.')
+  }
+
+  const formData = new FormData()
+  formData.append('file', file)
+  if (threadId) {
+    formData.append('thread_id', threadId)
+  }
+
+  const started = performance.now()
+  let res: Response
+  try {
+    // Do NOT set Content-Type manually so the browser adds the multipart boundary
+    res = await fetch(`${activeApiBase}/documents`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    onTelemetry?.({
+      id: crypto.randomUUID(),
+      method: 'POST',
+      path: '/documents',
+      status: 'ERR',
+      durationMs: Math.round((performance.now() - started) * 10) / 10,
+      requestId: null,
+      timestamp: new Date().toISOString(),
+    })
+    throw new ApiError(0, 'Cannot reach FastAPI backend to upload document.')
+  }
+
+  recordTelemetry('POST', '/documents', res, performance.now() - started)
+
+  if (!res.ok) {
+    const detail = await parseErrorDetail(res)
+    if (res.status === 401) {
+      onUnauthorized?.()
+    }
+    throw new ApiError(res.status, detail)
+  }
+
+  const data = await res.json()
+  return normalizeDocument(data)
+}
+
+export async function fetchDocuments(
+  token: string,
+  threadId?: string | null
+): Promise<DocumentItem[]> {
+  const qs = threadId ? `?thread_id=${encodeURIComponent(threadId)}` : ''
+  try {
+    const { data } = await apiFetch<unknown[]>(`/documents${qs}`, { token })
+    return Array.isArray(data) ? data.map(normalizeDocument) : []
+  } catch (err) {
+    // Gracefully return empty if GET /documents is not mounted yet on the backend
+    if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+      return []
+    }
+    throw err
+  }
 }
 
 export async function sendChatStandard(

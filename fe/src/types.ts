@@ -40,6 +40,14 @@ export interface SourceItem {
   url: string
 }
 
+export interface DocumentItem {
+  document_id: string
+  filename: string
+  thread_id?: string | null
+  chunk_count: number
+  created_at: string
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'

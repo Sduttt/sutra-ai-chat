@@ -1,12 +1,16 @@
 from chatapp.config import settings
 
-def get_embeddings():
-    provider=settings.embeddings_provider
 
-    if provider=="ollama":
+def get_embeddings():
+    provider = settings.embedding_provider.strip().lower()
+
+    if provider == "ollama":
         from langchain_ollama import OllamaEmbeddings
 
-        return OllamaEmbeddings(model=settings.embeddings_model, base_url=settings.ollama_base_url)
+        return OllamaEmbeddings(
+            model=settings.embedding_model,
+            base_url=(settings.ollama_base_url or "http://localhost:11434").strip().rstrip("/"),
+        )
 
     if provider == "openai":
         from langchain_openai import OpenAIEmbeddings
@@ -18,13 +22,19 @@ def get_embeddings():
             api_key=settings.openai_api_key,
         )
 
-    raise ValueError(f"Unsupported embeddings provider: {provider}")
+    raise ValueError(f"Unsupported embedding provider: '{provider}'")
 
-def embed_document(document: list[str]) -> list[list[float]]:
+
+def embed_documents(documents: list[str]) -> list[list[float]]:
     embeddings = get_embeddings()
-    return embeddings.embed_documents(document)
+    if settings.embedding_provider.strip().lower() == "ollama" and "nomic" in settings.embedding_model.lower():
+        documents = [f"search_document: {d}" for d in documents]
+    return embeddings.embed_documents(documents)
+
 
 def embed_query(query: str) -> list[float]:
     embeddings = get_embeddings()
-    text=f"Search Query: {query}"
+    text = query
+    if settings.embedding_provider.strip().lower() == "ollama" and "nomic" in settings.embedding_model.lower():
+        text = f"search_query: {query}"
     return embeddings.embed_query(text)

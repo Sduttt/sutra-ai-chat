@@ -149,10 +149,14 @@ def search_documents(query: str) -> str:
 
     stmt = (
         select(Document.filename, DocumentChunk.page_number, DocumentChunk.content, distance)
-        .join(Document, Document.id == DocumentChunk.document_id)
-        .where(DocumentChunk.user_id == user_id,
-             (Document.thread_id.is_(None)) | (Document.thread_id == thread_id),)
-        ).order_by(distance.asc()).limit(5)
+        .join(Document, Document.document_id == DocumentChunk.document_id)
+        .where(
+            DocumentChunk.user_id == user_id,
+            (Document.thread_id.is_(None)) | (Document.thread_id == thread_id),
+        )
+        .order_by(distance.asc())
+        .limit(5)
+    )
 
     with Session(engine) as session:
         rows = session.execute(stmt).all()

@@ -35,7 +35,6 @@ def _extract_pages(filename: str, data: bytes) -> list[tuple[int | None, str]]:
             text = (page.extract_text() or "").strip()
             if text:
                 pages.append((page_num, text))
-        print(pages)
         return pages
     
 
@@ -51,24 +50,32 @@ async def upload_document(
     session: Session = Depends(get_session),
 ):
 
-    filename = file.filename
+    filename = Path(file.filename or "document").name
     ext = Path(filename).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"File type {ext} not allowed. Allowed types: {ALLOWED_EXTENSIONS}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File type {ext} not allowed. Allowed types: {ALLOWED_EXTENSIONS}",
+        )
 
     clean_thread_id = thread_id.strip() if thread_id else None
-    if clean_thread_id:
-        thread = session.scalar(
-            select(Thread).where(
-                Thread.thread_id == clean_thread_id,
-                Thread.user_id == current_user.id,
-            )
+    if not clean_thread_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="thread_id is required to attach a document.",
         )
-        if not thread:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Thread not found or access denied!",
-            )
+
+    thread = session.scalar(
+        select(Thread).where(
+            Thread.thread_id == clean_thread_id,
+            Thread.user_id == current_user.id,
+        )
+    )
+    if not thread:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Thread not found or access denied!",
+        )
 
     raw = await file.read()
 
@@ -123,7 +130,7 @@ async def upload_document(
     for (page_num, chunk_text), vec in zip(chunk_items, vectors):
         session.add(
             DocumentChunk(
-                document_id=doc.id,
+                document_id=doc.document_id,
                 user_id=current_user.id,
                 page_number=page_num,
                 content=chunk_text,
@@ -134,3 +141,16 @@ async def upload_document(
     session.commit()
     session.refresh(doc)
     return doc
+
+
+@router.get("", response_model=list[DocumentResponse])
+def list_documents(
+    thread_id: str | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    stmt = select(Document).where(Document.user_id == current_user.id)
+    if thread_id:
+        stmt = stmt.where(Document.thread_id == thread_id)
+    stmt = stmt.order_by(Document.created_at.desc())
+    return list(session.scalars(stmt).all())

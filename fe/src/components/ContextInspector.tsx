@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import {
   Activity,
   Check,
@@ -6,13 +6,15 @@ import {
   Download,
   Eraser,
   FileCode2,
+  FileText,
   Info,
   Layers,
+  Plus,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
-import type { ChatMessage, ModelInfo, RequestTelemetry, Thread } from '../types'
+import type { ChatMessage, DocumentItem, ModelInfo, RequestTelemetry, Thread } from '../types'
 import {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MODEL_NAME,
@@ -30,6 +32,10 @@ interface ContextInspectorProps {
   thread: Thread | null
   threadTitle: string
   selectedModel: ModelInfo | null
+  documents: DocumentItem[]
+  loadingDocuments: boolean
+  uploadingDocName: string | null
+  onUploadFile: (file: File) => void
   messages: ChatMessage[]
   telemetry: RequestTelemetry[]
   onExportMarkdown: () => void
@@ -44,6 +50,10 @@ export function ContextInspector({
   thread,
   threadTitle,
   selectedModel,
+  documents,
+  loadingDocuments,
+  uploadingDocName,
+  onUploadFile,
   messages,
   telemetry,
   onExportMarkdown,
@@ -52,6 +62,13 @@ export function ContextInspector({
   onDeleteThread,
 }: ContextInspectorProps) {
   const [copiedId, setCopiedId] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleFilePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (file) onUploadFile(file)
+  }
 
   if (!open) return null
 
@@ -308,6 +325,109 @@ export function ContextInspector({
             </span>{' '}
             messages verbatim.
           </p>
+        </section>
+
+        {/* Knowledge Base (Uploaded Documents) */}
+        <section
+          className="p-3.5 rounded-2xl space-y-2.5"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+            onChange={handleFilePick}
+            className="hidden"
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5" style={{ color: 'var(--sage)' }} />
+              <span className="text-[0.76rem] font-semibold">Documents</span>
+              {documents.length > 0 && (
+                <span
+                  className="text-[0.64rem] font-mono px-1.5 py-0.5 rounded"
+                  style={{ backgroundColor: 'var(--sage-soft)', color: 'var(--sage)' }}
+                >
+                  {documents.length}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={Boolean(uploadingDocName)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[0.69rem] font-medium cursor-pointer disabled:opacity-50 transition-colors"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--ink-secondary)',
+              }}
+              title="Upload PDF, TXT, or Markdown"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{uploadingDocName ? 'Indexing…' : 'Upload'}</span>
+            </button>
+          </div>
+
+          {uploadingDocName && (
+            <div
+              className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-[0.71rem] font-mono"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
+            >
+              <span className="w-3 h-3 rounded-full border-2 border-current border-t-transparent animate-spin shrink-0" />
+              <span className="truncate">{uploadingDocName}</span>
+            </div>
+          )}
+
+          {loadingDocuments && documents.length === 0 ? (
+            <div className="h-9 rounded-lg animate-pulse" style={{ backgroundColor: 'var(--bg-hover)' }} />
+          ) : documents.length === 0 ? (
+            <p className="text-[0.7rem] leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+              Upload a PDF, TXT, or Markdown file to ask grounded questions using RAG.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {documents.map((doc) => (
+                <div
+                  key={doc.document_id}
+                  className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className="text-[0.76rem] font-medium truncate"
+                      style={{ color: 'var(--ink-primary)' }}
+                      title={doc.filename}
+                    >
+                      {doc.filename}
+                    </div>
+                    <div
+                      className="text-[0.65rem] font-mono mt-0.5 flex items-center gap-1.5"
+                      style={{ color: 'var(--ink-faint)' }}
+                    >
+                      <span>{doc.chunk_count} chunks</span>
+                      <span>·</span>
+                      <span>{formatTimeShort(doc.created_at)}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <p className="text-[0.66rem] pt-0.5 leading-snug" style={{ color: 'var(--ink-faint)' }}>
+                Removed automatically when you delete this thread.
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Per-Turn Token Sparkline */}

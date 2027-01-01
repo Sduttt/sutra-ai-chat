@@ -11,6 +11,7 @@ import {
 import type {
   ChatMessage,
   ChatTransport,
+  DocumentItem,
   HealthState,
   ModelInfo,
   RequestTelemetry,
@@ -26,11 +27,13 @@ import {
   createThread,
   deleteThread,
   fetchCurrentUser,
+  fetchDocuments,
   fetchModels,
   fetchThreads,
   hasConfiguredApiBase,
   sendChatStandard,
   sendChatStream,
+  uploadDocument,
 } from './lib/api'
 import {
   getStoredInspectorOpen,
@@ -95,6 +98,9 @@ export default function App() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [messagesByThread, setMessagesByThread] = useState<Record<string, ChatMessage[]>>({})
   const [titleOverrides, setTitleOverrides] = useState<Record<string, string>>({})
+  const [documentsByThread, setDocumentsByThread] = useState<Record<string, DocumentItem[]>>({})
+  const [loadingDocuments, setLoadingDocuments] = useState(false)
+  const [uploadingDocName, setUploadingDocName] = useState<string | null>(null)
 
   const [draft, setDraft] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
@@ -169,6 +175,8 @@ export default function App() {
       setActiveThreadId(null)
       setMessagesByThread({})
       setTitleOverrides({})
+      setDocumentsByThread({})
+      setUploadingDocName(null)
       setDraft('')
       setMobileSidebarOpen(false)
       setPaletteOpen(false)
@@ -344,6 +352,37 @@ export default function App() {
     [activeThreadId, messagesByThread]
   )
 
+  const activeDocuments = useMemo(
+    () => (activeThreadId ? documentsByThread[activeThreadId] ?? [] : []),
+    [activeThreadId, documentsByThread]
+  )
+
+  // Fetch thread documents when active thread changes
+  useEffect(() => {
+    if (!token || !activeThreadId) return
+    let cancelled = false
+    const loadDocs = async () => {
+      setLoadingDocuments(true)
+      try {
+        const docs = await fetchDocuments(token, activeThreadId)
+        if (cancelled) return
+        setDocumentsByThread((prev) => {
+          // If backend returned docs, replace; otherwise keep any locally uploaded ones
+          if (docs.length > 0) return { ...prev, [activeThreadId]: docs }
+          return prev[activeThreadId] ? prev : { ...prev, [activeThreadId]: [] }
+        })
+      } catch {
+        // Non-fatal: keep existing local list if GET /documents fails or isn't implemented yet
+      } finally {
+        if (!cancelled) setLoadingDocuments(false)
+      }
+    }
+    loadDocs()
+    return () => {
+      cancelled = true
+    }
+  }, [token, activeThreadId, apiVersion])
+
   const activeTitle = activeThread
     ? titleOverrides[activeThread.thread_id] || activeThread.title
     : 'New Thread'
@@ -448,6 +487,11 @@ export default function App() {
           return next
         })
         setTitleOverrides((prev) => {
+          const next = { ...prev }
+          delete next[threadId]
+          return next
+        })
+        setDocumentsByThread((prev) => {
           const next = { ...prev }
           delete next[threadId]
           return next
@@ -673,6 +717,57 @@ export default function App() {
     downloadFile(`${slug}.json`, JSON.stringify(payload, null, 2), 'application/json')
     pushToast('success', 'Exported JSON transcript.')
   }, [activeThread, activeTitle, activeMessages, pushToast])
+
+  const handleUploadFile = useCallback(
+    async (file: File) => {
+      if (!token || uploadingDocName) return
+
+      const lowerName = file.name.toLowerCase()
+      const allowed = ['.pdf', '.txt', '.md']
+      if (!allowed.some((ext) => lowerName.endsWith(ext))) {
+        pushToast('error', 'Unsupported file type. Upload a .pdf, .txt, or .md file.')
+        return
+      }
+      if (file.size === 0) {
+        pushToast('error', 'File is empty.')
+        return
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        pushToast('error', 'File exceeds the 10 MB limit.')
+        return
+      }
+
+      let targetThreadId = activeThreadId
+      if (!targetThreadId) {
+        const title = file.name.replace(/\.[^.]+$/, '').slice(0, 44) || 'Document Chat'
+        try {
+          const created = await createThread(token, title)
+          setThreads((prev) => [created, ...prev])
+          setActiveThreadId(created.thread_id)
+          targetThreadId = created.thread_id
+        } catch (err) {
+          pushToast('error', err instanceof Error ? err.message : 'Could not create thread.')
+          return
+        }
+      }
+
+      setUploadingDocName(file.name)
+      try {
+        const doc = await uploadDocument(token, file, targetThreadId)
+        setDocumentsByThread((prev) => ({
+          ...prev,
+          [targetThreadId!]: [doc, ...(prev[targetThreadId!] ?? [])],
+        }))
+        setInspectorOpen(true)
+        pushToast('success', `Indexed ${doc.filename} (${doc.chunk_count} chunks)`)
+      } catch (err) {
+        pushToast('error', err instanceof Error ? err.message : 'Document upload failed.')
+      } finally {
+        setUploadingDocName(null)
+      }
+    },
+    [token, uploadingDocName, activeThreadId, pushToast]
+  )
 
   const handleClearLocalMessages = useCallback(() => {
     if (!activeThreadId) return
@@ -976,6 +1071,9 @@ export default function App() {
             if (picked) pushToast('info', `Switched to ${picked.label}`)
           }}
           onRefreshModels={handleRefreshModels}
+          documentCount={activeDocuments.length}
+          uploadingDocName={uploadingDocName}
+          onUploadFile={handleUploadFile}
           contextPct={contextSummary.pct}
           onOpenInspector={() => setInspectorOpen(true)}
         />
@@ -988,6 +1086,10 @@ export default function App() {
         thread={activeThread}
         threadTitle={activeTitle}
         selectedModel={selectedModel}
+        documents={activeDocuments}
+        loadingDocuments={loadingDocuments}
+        uploadingDocName={uploadingDocName}
+        onUploadFile={handleUploadFile}
         messages={activeMessages}
         telemetry={telemetry}
         onExportMarkdown={handleExportMarkdown}
